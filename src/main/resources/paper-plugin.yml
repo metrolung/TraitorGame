@@ -14,6 +14,9 @@ dependencies:
     floodgate:
       load: BEFORE
       required: false
+    geyser:
+      load: BEFORE
+      required: false
     NoteBlockAPI:
       load: BEFORE
       required: true

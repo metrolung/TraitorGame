@@ -78,7 +78,7 @@ class TraitorGamePlugin : JavaPlugin(), EventRegistrar {
         Geyser.api?.eventBus()?.subscribe(this, GeyserDefineResourcePacksEvent::class.java, this.songManager::onDefineResourcePack)
 
         if (!File(dataFolder, "songs").isDirectory) {
-            saveResource("songs/nyan_cat.nbs", false)
+            saveResource("songs/golden_brown.nbs", false)
         }
         saveResource("config.yml", false)
         saveResource("roles.yml", false)
