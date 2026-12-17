@@ -1,0 +1,22 @@
+{
+  "clock": "environment:cloud_fog_end_distance/value",
+  "tracks": {
+    "minecraft:visual/cloud_fog_end_distance": {
+      "keyframes": [
+        {
+          "ticks": 0,
+          "value": 0
+        },
+        {
+          "ticks": 1,
+          "value": -10000000
+        },
+        {
+          "ticks": 20000001,
+          "value": 10000000
+        }
+      ],
+      "modifier": "add"
+    }
+  }
+}

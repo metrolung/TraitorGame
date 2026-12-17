@@ -16,33 +16,30 @@ class ConfigurableItemRegistry<T>(
 ) {
     data class RegisteredRecord<T>(
         val value: T,
-        var configurationSection: ConfigurationSection
+        var configs: ConfigurationSection
     )
 
-    val configurationFiles: Map<String, ConfigurationSection>
+    private val configurationFiles: MutableMap<String, File> = mutableMapOf()
+    val configurations: Map<String, ConfigurationSection>
         field: MutableMap<String, ConfigurationSection> = mutableMapOf()
     val registered: Map<Key, RegisteredRecord<T>>
         field: MutableMap<Key, RegisteredRecord<T>> = mutableMapOf()
-
-    fun addConfiguration(plugin: Plugin, configurationSection: ConfigurationSection) {
-        configurationFiles[plugin.namespace()] = configurationSection
-    }
 
     operator fun get(key: Key): RegisteredRecord<T>? {
         return registered[key]
     }
 
     fun getConfig(key: Key): ConfigurationSection? {
-        return registered[key]?.configurationSection
+        return registered[key]?.configs
     }
 
     operator fun iterator(): Iterator<Map.Entry<Key, RegisteredRecord<T>>> {
         return registered.asIterable().iterator()
     }
 
-    fun setConfigurationFile(plugin: Plugin, file: File) {
-        val config = YamlConfiguration.loadConfiguration(file)
-        addConfiguration(plugin, config)
+    fun setConfigFile(plugin: Plugin, file: File) {
+        configurationFiles[plugin.namespace()] = file
+        updateConfigs()
     }
 
     fun register(key: Key, value: T) {
@@ -50,7 +47,11 @@ class ConfigurableItemRegistry<T>(
     }
 
     fun updateConfigs() {
-        for ((namespace, config) in configurationFiles) {
+        for ((namespace, file) in configurationFiles) {
+            configurations[namespace] = YamlConfiguration.loadConfiguration(file)
+        }
+
+        for ((namespace, config) in configurations) {
             for (name in config.getKeys(false)) {
                 val key = try {
                     if (name.contains(':')) Key.key(name) else Key.key(namespace, name)
@@ -66,7 +67,7 @@ class ConfigurableItemRegistry<T>(
                     section = parseOneLiner?.invoke(s) ?: continue
                 }
 
-                record.configurationSection = section
+                record.configs = section
             }
         }
     }

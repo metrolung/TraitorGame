@@ -10,3 +10,7 @@ coroner:
 detective:
   amount: 1
   chance: 100%
+
+bard:
+  amount: 1
+  chance: 100%

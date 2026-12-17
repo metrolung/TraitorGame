@@ -1,24 +1,39 @@
 package io.github.metrolung.traitorgame.trait
 
 import io.github.metrolung.traitorgame.ConfigurableItemRegistry
-import io.github.metrolung.traitorgame.Session
 import io.github.metrolung.traitorgame.SessionPlayer
 import io.github.metrolung.traitorgame.TraitRegistry
 import io.github.metrolung.traitorgame.colored
 import io.github.metrolung.traitorgame.role.Role
-import io.github.metrolung.traitorgame.role.RoleAlignment
 import io.github.metrolung.traitorgame.trait.event.TraitEvent
+import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.TextComponent
 import org.bukkit.NamespacedKey
 import org.bukkit.configuration.ConfigurationSection
 import xyz.xenondevs.invui.item.ItemProvider
 
 interface Trait {
-    fun getWinCondition(session: Session, sessionPlayer: SessionPlayer) = WinCondition.Default
+//    val auxiliaryTraits: List<() -> Trait>
+//        get() = listOf()
+//
+    fun getAuxiliaryTraits(): List<(SessionPlayer?) -> Trait> = listOf()
+
+    fun getWinCondition(sessionPlayer: SessionPlayer) = WinCondition.Default
+    fun canBeGivenTo(sessionPlayer: SessionPlayer, cause: Trait.TraitCause) = true
+
+    fun isVisible(sessionPlayer: SessionPlayer, cause: Trait.TraitCause) = true
+
+    fun canVote(sessionPlayer: SessionPlayer): Boolean = true
+    fun canBeVoted(sessionPlayer: SessionPlayer): Boolean = true
 
     enum class WinCondition {
+        // You will win alongside the winning team
         Passive,
+
+        // You will win with your role as a survivor or traitor, or if neutral you will not win
         Default,
+
+        // You may not win
         Unable;
 
         val isPassiveOrDefault: Boolean
@@ -67,8 +82,16 @@ interface Trait {
 //
 
     fun onInteract(event: TraitEvent.InteractionEvent) = Unit
+    fun onItemPickup(event: TraitEvent.ItemPickup) = Unit
+    fun onStopUsing(event: TraitEvent.StopUsing) = Unit
 
-    fun onRolePresented(event: TraitEvent.RolePresentedEvent) = Unit
+    fun onTraitGiven(event: TraitEvent.GivenEvent) = Unit
+    fun onTraitTaken(event: TraitEvent.TakenEvent) = Unit
+    fun onMeetingStarted(event: TraitEvent.MeetingStartedEvent) = Unit
+    fun onMeetingEnded(event: TraitEvent.MeetingEndedEvent) = Unit
+
+    fun onJoinServer(event: TraitEvent.JoinServerEvent) = Unit
+    fun onQuitServer(event: TraitEvent.QuitServerEvent) = Unit
 
     fun onAnyDamageDealt(event: TraitEvent.DamageEvent.Indirect) = Unit
     fun onTakeDamage(event: TraitEvent.DamageEvent.Direct) = Unit
@@ -81,9 +104,10 @@ interface Trait {
     interface TraitCause {
         object Unspecified : TraitCause
         object AssignedToAll : TraitCause
-        object RandomlyAssigned : TraitCause
+        object Primary : TraitCause
+        object Death : TraitCause
         data class CausedByRole(val role: Role) : TraitCause
-        data class CausedByAlignment(val alignment: RoleAlignment) : TraitCause
+        data class CausedByTraits(val traits: MutableList<Trait>) : TraitCause
     }
 
 //    class Event(
@@ -124,5 +148,8 @@ interface Trait {
         fun getConfig(configurableItemRegistry: ConfigurableItemRegistry<Trait.Settings> = TraitRegistry): ConfigurationSection? {
             return configurableItemRegistry.getConfig(this.key)
         }
+
+        val configs: ConfigurationSection?
+            get() = getConfig()
     }
 }

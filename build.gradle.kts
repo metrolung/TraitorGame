@@ -2,6 +2,7 @@ plugins {
     kotlin("jvm") version "2.4.0"
     id("com.gradleup.shadow") version "9.4.2"
     id("xyz.jpenilla.run-paper") version "3.1.0"
+    id("io.papermc.paperweight.userdev") version "2.0.0-beta.24"
 }
 
 repositories {
@@ -17,12 +18,18 @@ repositories {
 
 dependencies {
     implementation(kotlin("stdlib-jdk8"))
-    implementation("xyz.xenondevs.invui:invui:2.3.1")
-    implementation("xyz.xenondevs.invui:invui-kotlin:2.3.1")
-    compileOnly("io.papermc.paper:paper-api:26.2.build.+")
+    compileOnly("io.papermc.paper:paper-api:26.3.build.+")
+    compileOnly("org.geysermc.geyser:api:2.11.2-SNAPSHOT")
     compileOnly("org.geysermc.floodgate:api:2.2.5-SNAPSHOT")
-    compileOnly("com.github.retrooper:packetevents-spigot:2.13.0")
+    compileOnly("com.github.retrooper:packetevents-spigot:2.15.0")
+    compileOnly("com.github.koca2000:NoteBlockAPI:1.7.0")
+
+    implementation("xyz.xenondevs.invui:invui:2.5.2")
+    implementation("xyz.xenondevs.invui:invui-kotlin:2.5.2")
+
     implementation("com.uchuhimo:kotlinx-bimap:1.2")
+
+    paperweight.paperDevBundle("26.3.build.+")
 }
 
 kotlin {
@@ -32,12 +39,12 @@ kotlin {
 tasks {
     runServer {
         downloadPlugins {
-            modrinth("PacketEvents", "2.13.0+spigot")
+            modrinth("PacketEvents", "2.15.0+spigot")
         }
         // Configure the Minecraft version for our task.
         // This is the only required configuration besides applying the plugin.
         // Your plugin's jar (or shadowJar if present) will be used automatically.
-        minecraftVersion("26.2")
+        minecraftVersion("26.3")
         jvmArgs("-Xms2G", "-Xmx2G")
     }
 

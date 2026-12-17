@@ -1,0 +1,19 @@
+name: traitorgame
+version: '1.0'
+description: Mafia style game with various roles with speedrunning aspects
+
+main: io.github.metrolung.traitorgame.TraitorGamePlugin
+api-version: '26.3'
+bootstrapper: io.github.metrolung.traitorgame.TraitorGameBootstrap
+
+dependencies:
+  server:
+    packetevents:
+      load: BEFORE
+      required: true
+    floodgate:
+      load: BEFORE
+      required: false
+    NoteBlockAPI:
+      load: BEFORE
+      required: true

@@ -1,0 +1,19 @@
+{
+  "clock": "environment:fog_start_distance/reset",
+  "tracks": {
+    "minecraft:visual/fog_start_distance": {
+      "ease": "constant",
+      "keyframes": [
+        {
+          "ticks": 0,
+          "value": 10000000
+        },
+        {
+          "ticks": 1,
+          "value": 0
+        }
+      ],
+      "modifier": "minimum"
+    }
+  }
+}

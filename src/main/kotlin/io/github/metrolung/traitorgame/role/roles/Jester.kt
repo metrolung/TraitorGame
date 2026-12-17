@@ -1,6 +1,7 @@
 package io.github.metrolung.traitorgame.role.roles
 
 import io.github.metrolung.traitorgame.Colors
+import io.github.metrolung.traitorgame.SessionPlayer
 import io.github.metrolung.traitorgame.TraitorGamePlugin
 import io.github.metrolung.traitorgame.role.Neutral
 import io.github.metrolung.traitorgame.role.Role
@@ -15,8 +16,11 @@ class Jester : Neutral {
     var punishmentRemaining: Int = 0
     var hasBeenPunished: Boolean = false
 
-    override val roleTraits: List<Trait.Settings>
-        get() = super.roleTraits + listOf(Pacifist.SETTINGS, Victim.SETTINGS)
+    override fun getDefaultTraits(): List<(SessionPlayer?) -> Trait>
+        = super.getDefaultTraits() + listOf(
+            { Pacifist() },
+            { Victim }
+        )
 
 //    override fun isWinner(session: Session, sessionPlayer: SessionPlayer, endGameReason: EndGameReason): Boolean {
 //        if (endGameReason is EndGameReason.JesterWin && endGameReason.sessionPlayer.uniqueId == sessionPlayer.uniqueId) {
@@ -79,7 +83,7 @@ class Jester : Neutral {
             roleColor = Colors.JESTER_PEACH,
             alignment = RoleAlignment.EVIL_NEUTRAL,
             itemProvider = ItemBuilder(Material.CROSSBOW),
-            descriptionProvider = { "Get killed by a non evil player. Avoid attacking players as much as possible." },
+            descriptionProvider = { "Trick a passive player into killing you without attacking them." },
             provider = { Jester() }
         )
     }

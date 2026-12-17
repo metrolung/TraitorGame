@@ -1,0 +1,18 @@
+{
+  "clock":"environment:block_light_tint/b",
+  "tracks": {
+    "minecraft:visual/block_light_tint": {
+      "keyframes":[
+        {
+          "ticks": 0,
+          "value": "#000000"
+        },
+        {
+          "ticks": 255,
+          "value": "#0000ff"
+        }
+      ],
+      "modifier": "add"
+    }
+  }
+}

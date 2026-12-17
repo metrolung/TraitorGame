@@ -1,48 +1,263 @@
 package io.github.metrolung.traitorgame
 
 import io.github.metrolung.traitorgame.api.Floodgate
+import io.github.metrolung.traitorgame.trait.Ghost
+import io.github.metrolung.traitorgame.trait.Trait
+import io.papermc.paper.dialog.Dialog
+import io.papermc.paper.registry.data.dialog.ActionButton
+import io.papermc.paper.registry.data.dialog.DialogBase
+import io.papermc.paper.registry.data.dialog.action.DialogAction
+import io.papermc.paper.registry.data.dialog.body.DialogBody
+import io.papermc.paper.registry.data.dialog.type.DialogType
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.sound.Sound
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.event.ClickCallback
 import net.kyori.adventure.text.event.ClickEvent
+import net.kyori.adventure.text.event.HoverEvent
 import net.kyori.adventure.text.format.TextDecoration
 import net.kyori.adventure.title.Title
 import net.kyori.adventure.title.TitlePart
 import org.bukkit.Location
 import org.bukkit.NamespacedKey
 import org.bukkit.Server
+import org.bukkit.entity.Display
+import org.bukkit.entity.Interaction
+import org.bukkit.entity.ItemDisplay
 import org.bukkit.entity.Player
 import org.bukkit.entity.TextDisplay
 import org.bukkit.potion.PotionEffect
 import org.bukkit.potion.PotionEffectType
 import org.geysermc.cumulus.form.ModalForm
-import org.geysermc.cumulus.form.SimpleForm
-import org.geysermc.cumulus.util.FormImage
 import org.geysermc.floodgate.api.player.FloodgatePlayer
-import org.geysermc.floodgate.util.LinkedPlayer
+import org.joml.Matrix4f
 import java.time.Duration
 import java.util.*
+import kotlin.math.max
 import kotlin.math.min
-import kotlin.time.Duration.Companion.seconds
+import kotlin.math.sin
 
 
 class Meeting(
     val session: Session,
-    val bellLabel: TextDisplay
+    meetingCenter: Location
+//    val bellLabel: TextDisplay
 ) {
     private var timing = 0xBEEF
     var state: State? = null
         private set
     val server: Server = session.server
     val votes: MutableMap<UUID, Vote> = mutableMapOf()
+    val meetingCenter = meetingCenter.toCenterLocation().setRotation(0f, 0f).add(0.0, -0.5, 0.0)
 
-    private var onMeetingEnd = {}
+    var meetingResult = {}
+        private set
     private var turnout: MutableMap<Vote, Int>? = null
 
     var oldWorldBorderSize: Double? = null
     var oldWorldBorderCenter: Location? = null
 
-    fun startMeeting() {
+    var displayBellText: TextDisplay? = null
+    var displayBellItem: ItemDisplay? = null
+    var interaction: Interaction? = null
+
+    private var bounce = 0.0
+    private var sunken = 0.0
+
+    fun openVotingMenu(player: Player) {
+        val bedrockConnection = Floodgate.getPlayer(player.uniqueId)
+        val options = mutableListOf<ActionButton>()
+
+        val voteSkipText = if (bedrockConnection == null) {
+            "⏭ Vote to Skip".colored(Colors.ORANGE)
+        } else {
+            "Vote to Skip".component
+        }
+
+        val voteEndText = if (bedrockConnection == null) {
+            "☽ Vote to End Game".colored(Colors.VERY_RED)
+        } else {
+            "Vote to End Game".component
+        }
+
+        options.add(
+            ActionButton
+                .builder(voteSkipText)
+                .action(DialogAction.customClick(
+                    { _, _ -> castVote(player, Vote.Skip) },
+                    ClickCallback.Options.builder().build()
+                ))
+                .width(150)
+                .build()
+        )
+
+        options.add(
+            ActionButton
+                .builder(voteEndText)
+                .action(DialogAction.customClick(
+                    { _, _ -> castVote(player, Vote.EndGame) },
+                    ClickCallback.Options.builder().build()
+                ))
+                .width(150)
+                .build()
+        )
+
+        for (votePlayer in session.players.values) {
+            if (!votePlayer.isAlive) {
+                continue
+            }
+
+            options.add(
+                ActionButton
+                    .builder("Vote ${votePlayer.name}".component)
+                    .action(DialogAction.customClick(
+                        { _, _ -> castVote(player, Vote.PlayerVote(votePlayer)) },
+                        ClickCallback.Options.builder().build()
+                    ))
+                    .width(150)
+                    .build()
+            )
+        }
+
+        val dialog = Dialog.create { builder ->
+            builder.empty()
+                .base(DialogBase
+                    .builder("Voting Menu".component)
+                    .body(
+                        listOf(
+                            DialogBody.plainMessage("Who would you like to vote for?".component),
+                        )
+                    )
+                    .canCloseWithEscape(true)
+                    .build()
+                )
+                .type(
+                    DialogType
+                        .multiAction(options)
+                        .columns(2)
+                        .build()
+                )
+        }
+
+        player.showDialog(dialog)
+    }
+
+//    private fun bedrockVotingMenu(player: Player, connection: FloodgatePlayer) {
+//        val form = SimpleForm
+//            .builder()
+//            .title("Voting Menu")
+//            .content("Actions")
+//            .button("Vote to Skip")
+//            .button("Vote to End Game")
+//            .content("Players")
+//
+//        val commands = mutableListOf(
+//            "${TraitorGamePlugin.NAMESPACE}:vote skip",
+//            "${TraitorGamePlugin.NAMESPACE}:vote end",
+//        )
+//
+//        for ((_, alivePlayer) in session.players) {
+//            val voteText = "Vote ${alivePlayer.name}"
+//
+//            if (Floodgate.isFloodgatePlayer(alivePlayer.uniqueId)) {
+//                val linked: LinkedPlayer? = Floodgate.getPlayer(alivePlayer.uniqueId)!!.linkedPlayer
+//
+//                if (linked == null) {
+//                    form.button(voteText, FormImage.Type.URL,
+//                        "https://minecraft.wiki/images/thumb/Bedrock_JE2_BE2.png/150px-Bedrock_JE2_BE2.png?5ea94"
+//                    )
+//                } else {
+//                    form.button(voteText, FormImage.Type.URL, "https://cravatar.eu/head/${linked.javaUniqueId}")
+//                }
+//            } else {
+//                form.button(voteText, FormImage.Type.URL, "https://cravatar.eu/head/${alivePlayer.uniqueId}")
+//            }
+//            commands.add("${TraitorGamePlugin.NAMESPACE}:vote player ${alivePlayer.name}")
+//        }
+//
+//        form.validResultHandler { response ->
+//            val command = commands.getOrNull(response.clickedButtonId())
+//            if (command != null)
+//                player.performCommand(command)
+//        }
+//
+//        form.closedOrInvalidResultHandler { ->
+//            player.sendMessage(Component.text("Click the bell to vote!").color(Colors.VERY_YELLOW.textColor))
+//        }
+//
+//        connection.sendForm(form)
+//    }
+
+    fun javaBackMenu(player: Player) {
+        player.sendMessage(
+            Component.text {
+                it.append("Return back to your previous location? ".colored(Colors.PURPLE))
+                it.append("[click]".colored(Colors.DARK_GRAY))
+            }.clickEvent(ClickEvent.runCommand("${TraitorGamePlugin.NAMESPACE}:back"))
+        )
+    }
+
+    fun bedrockBackMenu(player: Player, connection: FloodgatePlayer) {
+        player.sendMessage(
+            Component.text {
+                it.append("Return back to your previous location with ".colored(Colors.PURPLE))
+                it.append("/back".colored(Colors.LAVENDER))
+            }.clickEvent(ClickEvent.runCommand("${TraitorGamePlugin.NAMESPACE}:back"))
+        )
+
+        val form = ModalForm
+            .builder()
+            .title("Back Menu")
+            .content("Return back to your previous location?")
+            .button1("Yes")
+            .button2("No")
+
+        form.validResultHandler { response ->
+            if (response.clickedFirst()) {
+                player.performCommand("${TraitorGamePlugin.NAMESPACE}:back")
+            }
+        }
+
+        connection.sendForm(form)
+    }
+
+    fun openBackMenu(player: OnlineSessionPlayer) {
+        val bedrockConnection = Floodgate.getPlayer(player.uniqueId)
+
+        val returnLocation = player.returnLocation
+
+        if (returnLocation != null && session.locationNearBell(returnLocation)) {
+            return
+        }
+
+        if (bedrockConnection != null) {
+            bedrockBackMenu(player.entity, bedrockConnection)
+        } else {
+            javaBackMenu(player.entity)
+        }
+    }
+
+    fun onBellClicked(player: OnlineSessionPlayer) {
+        if (!player.isAlive) {
+            return
+        }
+
+        if (state == State.Voting) {
+            openVotingMenu(player.entity)
+            return
+        }
+
+        if (bounce < 0.2) {
+            bounce = 0.2
+        }
+        player.entity.playSound(Sound.sound {
+            it.type(Key.key("minecraft:block.bell.use"))
+            it.pitch(1.1f)
+            it.source(Sound.Source.BLOCK)
+        })
+    }
+
+    fun startMeeting(endGameMeeting: Boolean = false) {
         server.sendTitlePart(
             TitlePart.TIMES,
             Title.Times.times(Duration.ZERO, Duration.ofSeconds(2), Duration.ofMillis(500))
@@ -57,196 +272,67 @@ class Meeting(
         worldBorder.size = 21.0
         worldBorder.center = session.settings.bellLocation.toCenterLocation()
 
-        for (player in server.onlinePlayers) {
-            player.addPotionEffect(PotionEffect(PotionEffectType.BLINDNESS, 50, 1, false, false, false))
-        }
-
         session.gatherAroundBell()
         server.playSound(Sound.sound {
             it.source(Sound.Source.BLOCK)
             it.type(Key.key("minecraft:block.bell.use"))
         })
+
+        displayBellText = meetingCenter.world.createEntity(meetingCenter, TextDisplay::class.java)
+        displayBellText?.spawnAt(meetingCenter)
+        displayBellText?.text("What".component)
+        displayBellText?.billboard = Display.Billboard.CENTER
+        displayBellText?.isPersistent = false
+
+        displayBellItem = meetingCenter.world.createEntity(meetingCenter, ItemDisplay::class.java)
+        displayBellItem?.spawnAt(meetingCenter)
+        displayBellItem?.setItemStack(ItemStacks.bell)
+        displayBellItem?.isPersistent = false
+
+        interaction = meetingCenter.world.createEntity(meetingCenter, Interaction::class.java)
+        interaction?.spawnAt(meetingCenter)
+        interaction?.interactionHeight = 3.0f
+        interaction?.interactionWidth = 1.0f
+        interaction?.isResponsive = true
+        interaction?.isPersistent = false
+
+        sunken = 1.0
+
         startDiscussion()
     }
 
-    private fun javaVotingMenu(player: Player) {
-        player.sendMessage(Component.empty())
-
-        for ((_, alivePlayer) in session.allPlayers) {
-            player.sendMessage(
-                Component.empty()
-                    .append(Component
-                        .text("→ ")
-                        .color(Colors.LIGHT_GRAY.textColor)
-                    )
-                    .append(Component
-                        .text(alivePlayer.name)
-                    )
-                    .append(Component
-                        .text(" - ")
-                        .color(Colors.LIGHT_GRAY.textColor)
-                    )
-                    .append(Component
-                        .text("[ VOTE ]")
-                        .color(Colors.VERY_GREEN.textColor)
-                        .clickEvent(ClickEvent.runCommand("${TraitorGamePlugin.NAMESPACE}:vote player ${alivePlayer.name}"))
-                    )
-            )
-        }
-
-        player.sendMessage(Component.empty())
-
-        player.sendMessage(Component
-            .empty()
-            .append(Component
-                .text("[ SKIP ]")
-                .color(Colors.ORANGE.textColor)
-                .clickEvent(ClickEvent.runCommand("${TraitorGamePlugin.NAMESPACE}:vote skip"))
-            )
-            .append(Component.text("   |   ").color(Colors.LIGHT_GRAY.textColor))
-            .append(Component
-                .text("[ END GAME ]")
-                .color(Colors.VERY_RED.textColor)
-                .clickEvent(ClickEvent.runCommand("${TraitorGamePlugin.NAMESPACE}:vote end"))
-            )
-        )
-
-        player.sendMessage(Component.empty())
-    }
-
-    private fun bedrockVotingMenu(player: Player, connection: FloodgatePlayer) {
-        val form = SimpleForm
-            .builder()
-            .title("Voting Menu")
-            .content("Actions")
-            .button("Vote to Skip")
-            .button("Vote to End Game")
-            .content("Players")
-
-        val commands = mutableListOf(
-            "${TraitorGamePlugin.NAMESPACE}:vote skip",
-            "${TraitorGamePlugin.NAMESPACE}:vote end",
-        )
-
-        for ((_, alivePlayer) in session.allPlayers) {
-            val voteText = "Vote ${alivePlayer.name}"
-
-            if (Floodgate.isFloodgatePlayer(alivePlayer.uniqueId)) {
-                val linked: LinkedPlayer? = Floodgate.getPlayer(alivePlayer.uniqueId)!!.linkedPlayer
-
-                if (linked == null) {
-                    form.button(voteText, FormImage.Type.URL,
-                        "https://minecraft.wiki/images/thumb/Bedrock_JE2_BE2.png/150px-Bedrock_JE2_BE2.png?5ea94"
-                    )
-                } else {
-                    form.button(voteText, FormImage.Type.URL, "https://cravatar.eu/head/${linked.javaUniqueId}")
-                }
-            } else {
-                form.button(voteText, FormImage.Type.URL, "https://cravatar.eu/head/${alivePlayer.uniqueId}")
-            }
-            commands.add("${TraitorGamePlugin.NAMESPACE}:vote player ${alivePlayer.name}")
-        }
-
-        form.validResultHandler { response ->
-            val command = commands.getOrNull(response.clickedButtonId())
-            if (command != null)
-                player.performCommand(command)
-        }
-
-        form.closedOrInvalidResultHandler { ->
-            player.sendMessage(Component.text("Click the bell to vote!").color(Colors.VERY_YELLOW.textColor))
-        }
-
-        connection.sendForm(form)
-    }
-
-    private fun javaBackMenu(player: Player) {
-        player.sendMessage(
-            Component
-                .newline()
-                .append(
-                    Component
-                        .text("Return back to your previous location? ")
-                        .color(Colors.LAVENDER.textColor)
-                        .clickEvent(ClickEvent.runCommand("${TraitorGamePlugin.NAMESPACE}:back"))
-                        .append(
-                            Component
-                                .text("[click]")
-                                .color(Colors.DARK_GRAY.textColor)
-                        )
-                )
-        )
-
-        player.sendMessage(Component.empty())
-    }
-
-    private fun bedrockBackMenu(player: Player, connection: FloodgatePlayer) {
-        val form = ModalForm
-            .builder()
-            .title("Back Menu")
-            .content("Return back to your previous location?")
-            .button1("Yes")
-            .button2("No")
-
-        form.validResultHandler { response ->
-            if (response.clickedFirst()) {
-                player.performCommand("${TraitorGamePlugin.NAMESPACE}:back")
-            }
-        }
-
-        form.closedOrInvalidResultHandler { ->
-            player.sendMessage(
-                Component
-                    .text("Return back to your previous location with ")
-                    .color(Colors.LAVENDER.textColor)
-                    .append(
-                        Component
-                            .text("/back")
-                            .color(Colors.DARK_GRAY.textColor)
-                    )
-            )
-        }
-
-        connection.sendForm(form)
-    }
-
-    fun onBellClicked(player: Player) {
-        val bedrockConnection = Floodgate.getPlayer(player.uniqueId)
-
-        if (bedrockConnection != null && state == State.Voting) {
-            bedrockVotingMenu(player, bedrockConnection)
-        }
-    }
-
-    private fun startDiscussion() {
+    fun startDiscussion() {
         this.state = State.Discussion
         this.timing = session.settings.discussionTimeTicks
 
-        server.sendMessage(Component.text("Discussion started"))
+        session.plugin.actionBarManager.sendMessage(session.server.onlinePlayers, "Discussion started".component)
     }
 
-    private fun startVoting() {
+    fun startVoting() {
+        bounce = 1.0
         this.state = State.Voting
         this.timing = session.settings.votingTimeTicks
 
-        server.sendMessage(Component.text("Voting started"))
+        session.plugin.actionBarManager.sendMessage(session.server.onlinePlayers, "Voting started".component)
 
-        for (player in server.onlinePlayers) {
-            val bedrockConnection = Floodgate.getPlayer(player.uniqueId)
+        session.forAllPlayers { player ->
+            player.ifOnline { player ->
+                if (!player.isAlive) {
+                    return@ifOnline
+                }
 
-            if (bedrockConnection == null) {
-                javaVotingMenu(player)
-            } else {
-                bedrockVotingMenu(player, bedrockConnection)
+                openVotingMenu(player.entity)
             }
         }
     }
 
-    private fun startSuspense() {
+    fun startSuspense() {
+        bounce = 1.0
+
         this.state = State.Suspense
         this.timing = 50
 
-        server.sendMessage(Component.text("The votes have been cast....").color(Colors.VERY_YELLOW.textColor))
+        server.sendMessage("The results are in...".colored(Colors.VERY_YELLOW))
 
         val turnout: MutableMap<Vote, Int> = mutableMapOf()
 
@@ -256,40 +342,39 @@ class Meeting(
 
         this.turnout = turnout
 
-        session.gracePeriod()
-
         var highestVote: Vote? = null
         var highestVoteCount = 0
         var tied = true
 
-        for (entry in turnout.entries) {
+        for ((vote, count) in turnout) {
             if (highestVote == null) {
-                highestVote = entry.key
-                highestVoteCount = entry.value
+                highestVote = vote
+                highestVoteCount = count
                 tied = false
-            } else if (entry.value > highestVoteCount) {
+            } else if (count > highestVoteCount) {
                 tied = false
-                highestVote = entry.key
-                highestVoteCount = entry.value
-            } else if (entry.value == highestVoteCount) {
+                highestVote = vote
+                highestVoteCount = count
+            } else if (count == highestVoteCount) {
                 tied = true
             }
         }
 
         if (tied) {
-            onMeetingEnd = { server.sendMessage(Component.text("Vote tied (skip)")) }
+            meetingResult = { server.sendMessage(Component.text("Vote tied (skip)")) }
             return
         }
 
         when (highestVote) {
             is Vote.PlayerVote -> {
-                onMeetingEnd = a@{
+                meetingResult = a@{
                     val sessionPlayer = highestVote.player
 
-                    val player = sessionPlayer.player
+                    val player = sessionPlayer.entity
                     if (player == null) {
                         server.sendMessage(Component.text("${sessionPlayer.name} has been voted. "))
-                        session.handlePlayerDeath(sessionPlayer, mutableListOf(), "Voted", mutableMapOf())
+                        sessionPlayer.isAlive = false
+                        sessionPlayer.giveTrait(Ghost, Trait.TraitCause.Death)
                     } else {
                         server.sendMessage(
                             Component.text("${sessionPlayer.name} has been voted. ")
@@ -311,7 +396,7 @@ class Meeting(
                         player.addPotionEffect(
                             PotionEffect(
                                 PotionEffectType.SLOWNESS,
-                                session.settings.meetingCooldownTicks,
+                                session.settings.timeBetweenMeetingsTicks,
                                 2,
                                 false,
                                 false,
@@ -321,7 +406,7 @@ class Meeting(
                         player.addPotionEffect(
                             PotionEffect(
                                 PotionEffectType.WEAKNESS,
-                                session.settings.meetingCooldownTicks,
+                                session.settings.timeBetweenMeetingsTicks,
                                 2,
                                 false,
                                 false,
@@ -331,7 +416,7 @@ class Meeting(
                         player.addPotionEffect(
                             PotionEffect(
                                 PotionEffectType.GLOWING,
-                                session.settings.meetingCooldownTicks,
+                                session.settings.timeBetweenMeetingsTicks,
                                 2,
                                 false,
                                 false,
@@ -348,14 +433,14 @@ class Meeting(
             }
 
             is Vote.EndGame -> {
-                onMeetingEnd = {
+                meetingResult = {
                     server.sendMessage(Component.text("Session voted to end"))
                     session.manager.endSession()
                 }
             }
 
             is Vote.Skip -> {
-                onMeetingEnd = {
+                meetingResult = {
                     server.sendMessage(Component.text("Meeting skipped"))
                 }
             }
@@ -371,58 +456,68 @@ class Meeting(
             session.plugin.logger.warning("Old world border data missing, startMeeting likely not started")
         }
 
+        println("Deinit meeting")
+
+        displayBellItem?.remove()
+        displayBellText?.remove()
+        interaction?.remove()
+
         oldWorldBorderSize?.let { worldBorder.size = it }
         oldWorldBorderCenter?.let { worldBorder.center = it }
     }
 
-    private fun endMeeting() {
-        this.state = State.Finished
-        onMeetingEnd()
+    fun checkIfAllVotesMade() {
+        if (state != State.Voting) {
+            return
+        }
 
-        for ((_, sessionPlayer) in session.allPlayers) {
-//            sessionPlayer.role.onMeetingEnd(this.session, this, sessionPlayer, turnout ?: mapOf())
-
-            if (sessionPlayer.returnLocation != null) {
-                sessionPlayer.canReturn = true
-
-                sessionPlayer.player?.let { player ->
-                    val bedrockConnection = Floodgate.getPlayer(player.uniqueId)
-
-                    if (bedrockConnection == null) {
-                        javaBackMenu(player)
-                    } else {
-                        bedrockBackMenu(player, bedrockConnection)
-                    }
-                }
-            }
+        if (votes.size == session.players.values.count { it.canVote() && it.isOnline }) {
+            this.startSuspense()
         }
     }
 
-    fun onVote(voter: Player, vote: Vote): Component {
+    fun castVote(voter: Player, vote: Vote): Component {
+        val sessionPlayer = session.players[voter.uniqueId] ?: return Component.text("Voter doesn't exist")
+
+        if (!sessionPlayer.isAlive) {
+            return "Voter is not alive".component
+        }
+
+        if (!sessionPlayer.canVote()) {
+            return "You may not vote".component
+        }
+
+        if (vote is Vote.PlayerVote) {
+            if (!vote.player.isAlive) {
+                return "Cannot vote this player".component
+            }
+
+            if (!vote.player.traits().any { (trait, _) -> !trait.canBeVoted(vote.player) }) {
+                return "Cannot vote this player".component
+            }
+        }
+
         if (state != State.Voting) {
-            return Component.text("You may not vote yet")
+            return "You may not vote yet".component
         }
 
         if (votes.containsKey(voter.uniqueId)) {
-            return Component.text("You've already voted")
+            return "You've already voted".component
         }
 
         votes[voter.uniqueId] = vote
-
 
         server.sendMessage(
             Component
                 .text("${voter.name} has voted ")
                 .append(
                     Component
-                        .text("[${votes.size}/${session.allPlayers.count { (_, sessionPlayer) -> !sessionPlayer.isAlive }}]")
+                        .text("[${votes.size}/${session.players.values.count { it.canVote() && it.isOnline }}]")
                         .color(Colors.LIGHT_GRAY.textColor)
                 )
         )
 
-        if (votes.size == session.allPlayers.size) {
-            this.startSuspense()
-        }
+        checkIfAllVotesMade()
 
         return when (vote) {
             is Vote.PlayerVote -> {
@@ -438,17 +533,34 @@ class Meeting(
     fun onServerTicked() {
         timing--
 
+        val bounceOffset = 0.3 * (bounce * bounce - 1.3 * bounce) / -0.4225
+        val sunkenOffset = 1.5 * (sunken * sunken)
+        val offsetTotal = -sin(server.currentTick / 30.0f) / 6f + (bounceOffset - sunkenOffset)
+
+        displayBellText?.teleport(meetingCenter.clone().add(0.0, 1.8 + offsetTotal, 0.0))
+        displayBellText?.interpolationDelay = 0
+        displayBellText?.interpolationDuration = 1
+        displayBellText?.teleportDuration = 1
+
+        displayBellItem?.setTransformationMatrix(
+            Matrix4f()
+                .rotateAffineXYZ(0f, server.currentTick / 75f, 0f)
+                .translate(0f, 1.5f + offsetTotal.toFloat(), 0f)
+        )
+        displayBellItem?.interpolationDelay = 0
+        displayBellItem?.interpolationDuration = 1
+
+        if (bounce > 0) {
+            bounce = max(bounce - 0.05, 0.0)
+        }
+
+        if (sunken > 0) {
+            sunken = max(sunken - 0.05, 0.0)
+        }
+
         when (state) {
             State.Discussion -> {
-                val seconds = ((timing - 1) / 20) + 1
-
-                bellLabel.text(
-                    Component
-                        .text("Voting starts in ${seconds.seconds}")
-                        .color(Colors.SURVIVOR_TEAL.textColor)
-                )
-                bellLabel.backgroundColor = Colors.MIDNIGHT_CYAN.color(100)
-                bellLabel.transformation = Transformation()
+                displayBellText?.text("${ticksAsText(timing)} until voting starts".component)
 
                 if (timing <= 0) {
                     this.startVoting()
@@ -456,15 +568,11 @@ class Meeting(
             }
 
             State.Voting -> {
-                val seconds = ((timing - 1) / 20) + 1
-
-                bellLabel.text(
-                    Component
-                        .text("Voting ends in ${seconds.seconds}")
-                        .color(Colors.SURVIVOR_TEAL.textColor)
-                )
-                bellLabel.backgroundColor = Colors.MIDNIGHT_CYAN.color(100)
-                bellLabel.transformation = Transformation()
+                displayBellText?.text(Component.text {
+                    it.append("${ticksAsText(timing)} until voting ends".colored(Colors.LIGHT_GRAY))
+                    it.append(Component.newline())
+                    it.append("Click me to vote!".component.decorate(TextDecoration.BOLD))
+                })
 
                 if (timing <= 0) {
                     this.startSuspense()
@@ -472,10 +580,10 @@ class Meeting(
             }
 
             State.Suspense -> {
-                timing--
+                displayBellText?.text("The results are in...".colored(Colors.VERY_YELLOW))
 
                 if (timing <= 0) {
-                    this.endMeeting()
+                    session.endMeeting()
                 }
             }
 
@@ -486,7 +594,6 @@ class Meeting(
     enum class State {
         Discussion,
         Voting,
-        Suspense,
-        Finished
+        Suspense
     }
 }

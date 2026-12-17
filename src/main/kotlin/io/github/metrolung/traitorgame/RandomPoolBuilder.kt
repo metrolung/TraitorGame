@@ -255,18 +255,18 @@ fun generateRolePool(playerCount: Int, traitorCount: Int, evilNeutralCount: Int,
     return rolePool.build()
 }
 
-fun generateSurvivorTraitPool(playerCount: Int): List<Trait?> {
+fun generatePrimaryTraitPool(playerCount: Int): List<Trait?> {
     val traitPool = RandomPoolBuilder<Trait?>(
         size = playerCount,
         default = { null }
     )
 
-    for ((traitSettings, configurationSection) in TraitRegistry.registered.values) {
-        configurationSection.addDefault("chance", 100.0)
-        configurationSection.addDefault("amount", "0")
+    for ((traitSettings, configs) in TraitRegistry.registered.values) {
+        configs.addDefault("chance", 100.0)
+        configs.addDefault("amount", "0")
 
-        val chance = (configurationSection.getDouble("chance")) / 100.0
-        val range = getRange(configurationSection.getString("amount")) ?: 0..0
+        val chance = (configs.getDouble("chance")) / 100.0
+        val range = getRange(configs.getString("amount")) ?: 0..0
 
         traitPool.addSample(
             maxAmount = range.last,

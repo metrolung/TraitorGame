@@ -5,10 +5,12 @@ import java.util.UUID
 
 
 object Floodgate {
-    val api: FloodgateApi? = try {
-        FloodgateApi.getInstance()
-    } catch (_: ClassNotFoundException) {
-        null
+    val api: FloodgateApi? by lazy {
+        try {
+            FloodgateApi.getInstance()
+        } catch (_: ClassNotFoundException) {
+            null
+        }
     }
 
     fun getPlayer(uniqueId: UUID) = api?.getPlayer(uniqueId)

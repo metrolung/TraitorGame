@@ -1,29 +1,38 @@
 package io.github.metrolung.traitorgame
 
-import io.papermc.paper.block.BlockPredicate.predicate
-import io.papermc.paper.datacomponent.DataComponentTypes
-import net.kyori.adventure.key.Key
+import com.github.retrooper.packetevents.PacketEvents
+import com.github.retrooper.packetevents.protocol.component.builtin.item.ItemSwingAnimation
+import com.github.retrooper.packetevents.protocol.player.InteractionHand
+import com.github.retrooper.packetevents.wrapper.PacketWrapper
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityAnimation
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityHeadLook
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSwingAnimation
+import io.papermc.paper.datacomponent.item.SwingAnimation
+import net.kyori.adventure.audience.Audience
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.TextComponent
 import net.kyori.adventure.text.format.TextColor
+import net.kyori.adventure.text.format.TextDecoration
 import net.kyori.adventure.text.minimessage.MiniMessage
-import net.kyori.adventure.text.`object`.ObjectContents
+import net.kyori.adventure.title.Title
+import org.bukkit.Color
 import org.bukkit.Location
-import org.bukkit.NamespacedKey
-import org.bukkit.OfflinePlayer
+import org.bukkit.Registry
 import org.bukkit.attribute.Attribute
 import org.bukkit.attribute.AttributeModifier
+import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Player
 import org.bukkit.inventory.EquipmentSlot
-import org.bukkit.inventory.ItemStack
+import org.bukkit.map.MinecraftFont
 import org.bukkit.scoreboard.Team
 import org.bukkit.util.Transformation
-import org.geysermc.floodgate.api.FloodgateApi
 import org.joml.AxisAngle4f
 import org.joml.Vector3f
+import java.time.Duration
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.time.Duration.Companion.seconds
 
-
-val INTERACTION_PASSTHROUGH_KEY = TraitorGamePlugin.key("passthrough")
 
 val MiniMessage: MiniMessage
     get() = net.kyori.adventure.text.minimessage.MiniMessage.miniMessage()
@@ -62,34 +71,108 @@ fun Location.isSameBlockAs(other: Location): Boolean
         && this.blockY == other.blockY
         && this.blockZ == other.blockZ
 
-fun Player.resetStats(
-    includeAdvancements: Boolean = true,
-    includeInventory: Boolean = true,
-    includeEnderChest: Boolean = includeInventory
+
+fun Player.resetStats() {
+    this.resetSpecificStats(
+        resetBasicStats = true,
+        resetAttributes = true,
+        resetAdvancements = true,
+        resetInventory = true,
+        resetEnderChest = true,
+        resetEnvironment = true
+    )
+}
+
+// if this works im a genius
+fun getImperfectComponentWidth(component: Component): Int {
+    fun recursive(component: Component, parentIsBold: Boolean): Int {
+        var width = 0
+
+        val isBold = parentIsBold || component.hasDecoration(TextDecoration.BOLD)
+
+        if (component is TextComponent) {
+            val s = component.content()
+
+            if (s.isNotEmpty()) {
+                width += MinecraftFont.Font.getWidth(s)
+                if (isBold) {
+                    width += s.count { it != ' ' }
+                }
+
+                width += 1
+            }
+        }
+
+        for (child in component.children()) {
+            val childWidth = recursive(child, isBold)
+            width += childWidth
+        }
+
+        return width
+    }
+
+    return max(recursive(component, false) - 1, 0)
+}
+
+fun Player.resetSpecificStats(
+    resetBasicStats: Boolean = false,
+    resetAttributes: Boolean = false,
+    resetAdvancements: Boolean = false,
+    resetInventory: Boolean = false,
+    resetEnderChest: Boolean = resetInventory,
+    resetEnvironment: Boolean = false,
 ) {
-    health = getAttribute(Attribute.MAX_HEALTH)!!.attribute.defaultValue
-    foodLevel = 20
-    saturation = 5.0f
+    if (resetAttributes) {
+        for (attribute in Registry.ATTRIBUTE.stream()) {
+            val attributeInstance = getAttribute(attribute) ?: continue
+            attributeInstance.baseValue = attribute.defaultValue
+            for (modifier in attributeInstance.modifiers) {
+                attributeInstance.removeModifier(modifier)
+            }
+        }
+    }
 
-    level = 0
-    exp = 0f
-    totalExperience = 0
+    if (resetBasicStats) {
+        if (this.isDead) {
+            this.spigot().respawn()
+        }
 
-    clearActivePotionEffects()
+        health = getAttribute(Attribute.MAX_HEALTH)!!.attribute.defaultValue
+        foodLevel = 20
+        saturation = 5.0f
 
-    if (includeInventory)
+        level = 0
+        exp = 0f
+        totalExperience = 0
+
+        clearActivePotionEffects()
+    }
+
+    if (resetInventory) {
         inventory.clear()
+    }
 
-    if (includeEnderChest)
+    if (resetEnderChest) {
         enderChest.clear()
+    }
 
-    if (includeAdvancements)
+    if (resetAdvancements) {
         for (advancement in server.advancementIterator()) {
             val progress = getAdvancementProgress(advancement)
             for (criteria in progress.awardedCriteria) {
                 progress.revokeCriteria(criteria)
             }
         }
+    }
+
+    if (resetEnvironment) {
+        for (attribute in Environment.ValueAttribute.entries) {
+            Environment.setValue(this, attribute, null)
+        }
+        for (attribute in Environment.ColorAttribute.entries) {
+            Environment.setColor(this, attribute, null)
+        }
+    }
 }
 
 fun Player.setNametagVisibility(shown: Boolean) {
@@ -111,6 +194,35 @@ fun Player.setWaypointVisibility(shown: Boolean) {
         attribute.addModifier(AttributeModifier(waypointIdentifier, -60_000_000.0, AttributeModifier.Operation.ADD_NUMBER))
     }
 }
+
+fun LivingEntity.setHeadYaw(yaw: Float) {
+    for (entity in this.getNearbyEntities(100.0, 100.0, 100.0)) {
+        if (entity is Player) {
+            PacketEvents.getAPI().playerManager.sendPacket(entity,
+                WrapperPlayServerEntityHeadLook(entityId, server.currentTick.toFloat()))
+        }
+    }
+}
+
+fun Audience.sendTitle(
+    title: Component = Component.text(""),
+    subtitle: Component = Component.text(""),
+    fadeIn: Double = 0.0,
+    stay: Double = 4.0,
+    fadeOut: Double = 0.0
+) {
+    val title = Title.title(
+        title,
+        subtitle,
+        Title.Times.times(
+            Duration.ofMillis((fadeIn * 1000).toLong()),
+            Duration.ofMillis((stay * 1000).toLong()),
+            Duration.ofMillis((fadeOut * 1000).toLong())
+        )
+    )
+    this.showTitle(title)
+}
+
 
 inline fun Boolean.then(other: () -> Unit) {
     if (this) {
@@ -151,6 +263,57 @@ fun <T> Collection<T>.noneNoShortCircuit(predicate: (T) -> Boolean): Boolean {
     }
     return pass
 }
+
+fun ticksAsText(ticks: Int): String = ceil(ticks / 20.0).toInt().seconds.toString()
+
+fun sendPacket(player: Player, wrapper: PacketWrapper<*>) = PacketEvents.getAPI().playerManager.sendPacket(player, wrapper)
+val Player.user get() = PacketEvents.getAPI().playerManager.getUser(this)!!
+
+
+fun Player.sendWakeupAnimation() {
+    sendPacket(this, WrapperPlayServerEntityAnimation(this.entityId, WrapperPlayServerEntityAnimation.EntityAnimationType.WAKE_UP))
+}
+
+fun Player.swingHandClientside(equipmentSlot: EquipmentSlot, swingAnimation: SwingAnimation? = null) {
+    val swingAnimation = if (swingAnimation != null) {
+        when (swingAnimation.type()) {
+            SwingAnimation.Animation.NONE -> ItemSwingAnimation(ItemSwingAnimation.Type.NONE, swingAnimation.duration())
+            SwingAnimation.Animation.WHACK -> ItemSwingAnimation(ItemSwingAnimation.Type.WHACK, swingAnimation.duration())
+            SwingAnimation.Animation.STAB -> ItemSwingAnimation(ItemSwingAnimation.Type.STAB, swingAnimation.duration())
+        }
+    } else {
+        ItemSwingAnimation(ItemSwingAnimation.Type.WHACK, 6)
+    }
+
+    if (equipmentSlot == EquipmentSlot.HAND) {
+        sendPacket(
+            this, WrapperPlayServerSwingAnimation(
+                this.entityId,
+                InteractionHand.MAIN_HAND,
+                swingAnimation
+            )
+        )
+    } else if (equipmentSlot == EquipmentSlot.OFF_HAND) {
+        sendPacket(
+            this, WrapperPlayServerSwingAnimation(
+                this.entityId,
+                InteractionHand.MAIN_HAND,
+                swingAnimation
+            )
+        )
+    }
+}
+
+fun Color.lerp(other: Color, time: Float): Color = Color.fromARGB(
+    this.alpha.lerp(other.alpha, time).coerceIn(0, 255),
+    this.red.lerp(other.red, time).coerceIn(0, 255),
+    this.green.lerp(other.green, time).coerceIn(0, 255),
+    this.blue.lerp(other.blue, time).coerceIn(0, 255),
+)
+
+fun Double.lerp(other: Double, time: Double): Double = (other - this) * time + this
+fun Int.lerp(other: Int, time: Float): Int = ((other - this) * time + this).toInt()
+fun Float.lerp(other: Float, time: Float): Float = (other - this) * time + this
 
 operator fun Int.times(boolean: Boolean): Int = if (boolean) this else 0
 operator fun Long.times(boolean: Boolean): Long = if (boolean) this else 0

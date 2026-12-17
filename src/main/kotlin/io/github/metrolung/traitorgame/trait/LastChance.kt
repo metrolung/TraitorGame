@@ -14,9 +14,9 @@ import org.bukkit.potion.PotionEffectType
 import xyz.xenondevs.invui.item.ItemBuilder
 import java.time.Duration
 
-class LastChance(
+class LastChance: Trait {
     var used: Boolean = false
-) : Trait {
+
     override fun onTakeDamage(event: TraitEvent.DamageEvent.Direct) {
         if (used) {
             return
@@ -30,15 +30,10 @@ class LastChance(
             return
         }
 
-        if (event.isCancelled) {
-            return
-        }
-
         used = true
-        event.isCancelled = true
-        event.isHandled = true
+        event.handleAndCancel()
 
-        event.player.player?.sendTitlePart(
+        event.player.entity?.sendTitlePart(
             TitlePart.TIMES,
             Title.Times.times(
                 Duration.ofMillis(100),
@@ -47,18 +42,18 @@ class LastChance(
             )
         )
 
-        event.player.player?.sendTitlePart(
+        event.player.entity?.sendTitlePart(
             TitlePart.TITLE,
             MiniMessage.deserialize("<gradient:#88f0fc:#ccffff><b>Last chance!</b></gradient>")
         )
 
-        event.player.player?.playEffect(EntityEffect.PROTECTED_FROM_DEATH)
+        event.player.entity?.playEffect(EntityEffect.PROTECTED_FROM_DEATH)
 
-        event.player.player?.health = 5.0
-        event.player.player?.addPotionEffect(PotionEffect(PotionEffectType.RESISTANCE, 200, 2, true, true))
-        event.player.player?.addPotionEffect(PotionEffect(PotionEffectType.WEAKNESS, 200, 2, true, true))
-        event.player.player?.addPotionEffect(PotionEffect(PotionEffectType.GLOWING, 200, 0, true, true))
-        event.player.player?.addPotionEffect(PotionEffect(PotionEffectType.SPEED, 100, 0, true, true))
+        event.player.entity?.health = 5.0
+        event.player.entity?.addPotionEffect(PotionEffect(PotionEffectType.RESISTANCE, 200, 2, true, true))
+        event.player.entity?.addPotionEffect(PotionEffect(PotionEffectType.WEAKNESS, 200, 2, true, true))
+        event.player.entity?.addPotionEffect(PotionEffect(PotionEffectType.GLOWING, 200, 0, true, true))
+        event.player.entity?.addPotionEffect(PotionEffect(PotionEffectType.SPEED, 100, 0, true, true))
     }
 
     override val settings: Trait.Settings
@@ -69,9 +64,8 @@ class LastChance(
             key = TraitorGamePlugin.key("last_chance"),
             name = "Last Chance",
             traitColor = Colors.LAST_CHANCE,
-            stylized = Component.textOfChildren(MiniMessage.deserialize("<gradient:#88f0fc:#ccffff><b>Last chance!</b></gradient>")),
             itemProvider = ItemBuilder(Material.TOTEM_OF_UNDYING),
-            descriptionProvider = { "Last chance description" },
+            descriptionProvider = { "You will have one more chance after dying by natural causes." },
             provider = { LastChance() }
         )
     }

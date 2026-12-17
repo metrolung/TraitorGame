@@ -10,7 +10,7 @@ import xyz.xenondevs.invui.item.ItemBuilder
 object Victim : Trait {
     override fun onTakeDamage(event: TraitEvent.DamageEvent.Direct) {
         if (event.isKilling && event.attackingPlayer != null) {
-            event.session.forceEndSession(EndGameReason.JesterWin(event.player))
+            event.session.endSession(EndGameReason.JesterWin(event.player))
         }
     }
 
@@ -20,9 +20,9 @@ object Victim : Trait {
     val SETTINGS = Trait.Settings(
         key = TraitorGamePlugin.key("victim"),
         name = "Victim",
-        traitColor = Colors.LAST_CHANCE,
+        traitColor = Colors.JESTER_PEACH,
         itemProvider = ItemBuilder(Material.CHICKEN),
-        descriptionProvider = { "Victim Provider" },
+        descriptionProvider = { "If an innocent kills you, you automatically win. " },
         provider = { Victim }
     )
 }
