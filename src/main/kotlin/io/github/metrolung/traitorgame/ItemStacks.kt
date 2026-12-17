@@ -1,52 +1,120 @@
 package io.github.metrolung.traitorgame
 
+import com.destroystokyo.paper.profile.PlayerProfile
 import com.destroystokyo.paper.profile.ProfileProperty
 import io.papermc.paper.datacomponent.DataComponentTypes
 import io.papermc.paper.datacomponent.item.ResolvableProfile
 import io.papermc.paper.datacomponent.item.TooltipDisplay
+import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.TextDecoration
 import org.bukkit.Material
 import org.bukkit.NamespacedKey
-import org.bukkit.enchantments.Enchantment
 import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.meta.BundleMeta
 import org.bukkit.persistence.PersistentDataType
-import java.util.UUID
 
 
 object ItemStacks {
-    val OBSCURED_KEY = TraitorGamePlugin.key("obscured")
-    val ROLE_EQUIPMENT_KEY = TraitorGamePlugin.key("equipment")
-    val ROLE_MATERIAL_KEY = TraitorGamePlugin.key("material")
+    // Whether other people can see this in your hands
+    val CONCEALED_KEY = TraitorGamePlugin.key("concealed")
 
-    fun manifesto(codeword: String): ItemStack = ItemStack.of(Material.BOOK).apply {
-            this.setData(DataComponentTypes.ITEM_NAME, Component.text("Traitor's Manifesto").color(Colors.TRAITOR_RED.textColor))
-            this.setData(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, true)
-            this.lore(
-                listOf(
-                    "DO NOT LET ANYONE SEE THIS"
-                        .colored(Colors.VERY_YELLOW)
-                        .decorate(TextDecoration.BOLD)
-                        .decoration(TextDecoration.ITALIC, false),
-                    "Code Word: $codeword"
-                        .colored(Colors.WHITE)
-                        .decoration(TextDecoration.ITALIC, false)
-                )
-            )
+    // Whether this item can be dropped
+    val BOUND_KEY = TraitorGamePlugin.key("bound")
+
+    // Whether this item is lost when death
+    val EPHEMERAL_KEY = TraitorGamePlugin.key("ephemeral")
+
+    // Custom item identifier
+    val SPECIAL_KEY = TraitorGamePlugin.key("special")
+
+    // Whether this item is lost when the trait is removed
+    val TRAIT_ITEM_KEY = TraitorGamePlugin.key("trait_item")
+
+    var ItemStack.isConcealed: Boolean
+        set(value) {
             this.editPersistentDataContainer { pdc ->
-                pdc.set(ROLE_MATERIAL_KEY, PersistentDataType.STRING, "manifesto")
+                if (value) {
+                    pdc.set(CONCEALED_KEY, PersistentDataType.BOOLEAN, true)
+                } else {
+                    pdc.remove(CONCEALED_KEY)
+                }
             }
         }
+        get() = this.persistentDataContainer.get(CONCEALED_KEY, PersistentDataType.BOOLEAN) == true
+
+    var ItemStack.isBound: Boolean
+        set(value) {
+            this.editPersistentDataContainer { pdc ->
+                if (value) {
+                    pdc.set(BOUND_KEY, PersistentDataType.BOOLEAN, true)
+                } else {
+                    pdc.remove(BOUND_KEY)
+                }
+            }
+        }
+        get() = this.persistentDataContainer.get(BOUND_KEY, PersistentDataType.BOOLEAN) == true
+
+    var ItemStack.isEphemeral: Boolean
+        set(value) {
+            this.editPersistentDataContainer { pdc ->
+                if (value) {
+                    pdc.set(EPHEMERAL_KEY, PersistentDataType.BOOLEAN, true)
+                } else {
+                    pdc.remove(EPHEMERAL_KEY)
+                }
+            }
+        }
+        get() = this.persistentDataContainer.get(EPHEMERAL_KEY, PersistentDataType.BOOLEAN) == true
+
+    var ItemStack.special: String?
+        set(value) {
+            this.editPersistentDataContainer { pdc ->
+                if (value != null) {
+                    pdc.set(SPECIAL_KEY, PersistentDataType.STRING, value)
+                } else {
+                    pdc.remove(SPECIAL_KEY)
+                }
+            }
+        }
+        get() = this.persistentDataContainer.get(SPECIAL_KEY, PersistentDataType.STRING)
+
+    var ItemStack.traitItem: Key?
+        set(value) {
+            this.editPersistentDataContainer { pdc ->
+                if (value != null) {
+                    pdc.set(TRAIT_ITEM_KEY, PersistentDataType.STRING, value.toString())
+                } else {
+                    pdc.remove(TRAIT_ITEM_KEY)
+                }
+            }
+        }
+        get() = this.persistentDataContainer.get(TRAIT_ITEM_KEY, PersistentDataType.STRING)?.let { Key.key(it) }
+
+    fun manifesto(codeword: String): ItemStack = ItemStack.of(Material.BOOK).apply {
+        this.setData(DataComponentTypes.ITEM_NAME, Component.text("Traitor's Manifesto").color(Colors.TRAITOR_RED.textColor))
+        this.setData(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, true)
+        this.lore(
+            listOf(
+                "DO NOT LET ANYONE SEE THIS"
+                    .colored(Colors.VERY_YELLOW)
+                    .decorate(TextDecoration.BOLD)
+                    .decoration(TextDecoration.ITALIC, false),
+                "Code Word: $codeword"
+                    .colored(Colors.WHITE)
+                    .decoration(TextDecoration.ITALIC, false)
+            )
+        )
+        this.special = "manifesto"
+    }
 
     val notebook: ItemStack
         get() = ItemStack.of(Material.BOOK).apply {
             this.setData(DataComponentTypes.ITEM_NAME, Component.text("Notebook"))
             this.setData(DataComponentTypes.ITEM_MODEL, NamespacedKey.minecraft("writable_book"))
             this.lore(listOf("Shift + click to open".colored(Colors.VERY_YELLOW)))
-            this.editPersistentDataContainer { pdc ->
-                pdc.set(ROLE_EQUIPMENT_KEY, PersistentDataType.STRING, "notebook")
-            }
+            this.special = "notebook"
+            this.isBound = true
         }
 
     val merchandiseBox: ItemStack
@@ -54,31 +122,8 @@ object ItemStacks {
             this.setData(DataComponentTypes.ITEM_NAME, Component.text("Merchandise Box"))
             this.setData(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, true)
             this.lore(listOf("Click to open".colored(Colors.VERY_YELLOW)))
-            this.editPersistentDataContainer { pdc ->
-                pdc.set(ROLE_EQUIPMENT_KEY, PersistentDataType.STRING, "merchandise_box")
-                pdc.set(OBSCURED_KEY, PersistentDataType.BOOLEAN, true)
-            }
-        }
-
-    val sampleChecker: ItemStack
-        get() = ItemStack.of(Material.WHITE_SHULKER_BOX).apply {
-            this.setData(DataComponentTypes.ITEM_NAME, Component.text("Sample Checker"))
-            this.setData(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, true)
-            this.lore(listOf("Click to open".colored(Colors.VERY_YELLOW)))
-            this.editPersistentDataContainer { pdc ->
-                pdc.set(ROLE_EQUIPMENT_KEY, PersistentDataType.STRING, "sample_checker")
-                pdc.set(OBSCURED_KEY, PersistentDataType.BOOLEAN, true)
-            }
-        }
-
-    val swab: ItemStack
-        get() = ItemStack.of(Material.WHITE_DYE).apply {
-            this.setData(DataComponentTypes.ITEM_NAME, "Swab".component)
-            this.setData(DataComponentTypes.ITEM_MODEL, NamespacedKey.minecraft("bone"))
-            this.lore(listOf("Click a player to swab them".colored(Colors.VERY_YELLOW)))
-            this.editPersistentDataContainer { pdc ->
-                pdc.set(ROLE_MATERIAL_KEY, PersistentDataType.STRING, "swab")
-            }
+            this.special = "merchandise_box"
+            this.isConcealed = true
         }
 
     val SAMPLE_KEY = TraitorGamePlugin.key("used_swab")
@@ -87,20 +132,18 @@ object ItemStacks {
         this.setData(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, true)
         this.setData(DataComponentTypes.ITEM_MODEL, NamespacedKey.minecraft("bone"))
         this.editPersistentDataContainer { pdc ->
-            pdc.set(ROLE_MATERIAL_KEY, PersistentDataType.STRING, "used_swab")
             pdc.set(SAMPLE_KEY, PersistentDataType.INTEGER, index)
         }
+        this.special = "used_swab"
+        this.isEphemeral = true
     }
 
-    val detectiveCrossbow: ItemStack
-        get() = ItemStack.of(Material.CROSSBOW).apply {
-            this.editMeta { meta ->
-                meta.addEnchant(Enchantment.QUICK_CHARGE, 2, true)
-            }
+    val bell: ItemStack
+        get() = ItemStack.of(Material.PLAYER_HEAD).apply {
+            this.setData(DataComponentTypes.PROFILE, ResolvableProfile.resolvableProfile().addProperty(ProfileProperty("textures", "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvMjM4MWQwYTYwNmRkMmVjNTZjYTFhMmJiYTU4MzAxNTc4MTc0MzFmM2ZlNjk2MzQxMTI2OWJhOTQ4ZGU5NzFkMCJ9fX0=")))
         }
 
     fun bundle(arrows: MutableList<ItemStack>): ItemStack = ItemStack.of(Material.BUNDLE).apply {
-        println(arrows)
         this.editMeta { meta ->
             (meta as BundleMeta).setItems(arrows)
         }
@@ -122,16 +165,15 @@ object ItemStacks {
     }
 
     object Gui {
-        fun identifiedPlayer(name: Component, player: UUID): ItemStack
+        fun identifiedPlayer(name: Component, skin: PlayerProfile): ItemStack
             = ItemStack.of(Material.PLAYER_HEAD).apply {
+                this.setData(
+                    DataComponentTypes.PROFILE,
+                    ResolvableProfile.resolvableProfile(skin)
+                )
                 this.setData(DataComponentTypes.ITEM_NAME, name)
                 this.setData(DataComponentTypes.TOOLTIP_DISPLAY, TooltipDisplay.tooltipDisplay().addHiddenComponents(
                     DataComponentTypes.PROFILE))
-                this.setData(
-                    DataComponentTypes.PROFILE,
-                    ResolvableProfile.resolvableProfile()
-                        .uuid(player)
-                )
             }
 
         val unidentifiedPlayerBedrock: ItemStack
@@ -160,32 +202,5 @@ object ItemStacks {
                         ))
                 )
             }
-
-        val blackGlass
-            get() = ItemStack.of(Material.BLACK_STAINED_GLASS_PANE).apply {
-                this.setData(DataComponentTypes.ITEM_NAME, "".component)
-                this.editMeta { it.isHideTooltip = true }
-            }
-        val whiteGlass
-            get() = ItemStack.of(Material.WHITE_STAINED_GLASS_PANE).apply {
-                this.setData(DataComponentTypes.ITEM_NAME, "".component)
-                this.editMeta { it.isHideTooltip = true }
-            }
-        val yellowGlass
-            get() = ItemStack.of(Material.YELLOW_STAINED_GLASS_PANE).apply {
-                this.setData(DataComponentTypes.ITEM_NAME, "".component)
-                this.editMeta { it.isHideTooltip = true }
-            }
-        val limeGlass
-            get() = ItemStack.of(Material.YELLOW_STAINED_GLASS_PANE).apply {
-                this.setData(DataComponentTypes.ITEM_NAME, "".component)
-                this.editMeta { it.isHideTooltip = true }
-            }
-        val barrier
-            get() = ItemStack.of(Material.BARRIER).apply {
-                this.setData(DataComponentTypes.ITEM_NAME, "".component)
-                this.editMeta { it.isHideTooltip = true }
-            }
     }
-
 }

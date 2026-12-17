@@ -2,10 +2,8 @@ package io.github.metrolung.traitorgame.role
 
 import io.github.metrolung.traitorgame.Colors
 import io.github.metrolung.traitorgame.colored
-import net.kyori.adventure.sound.Sound
 import net.kyori.adventure.text.TextComponent
 import net.kyori.adventure.text.event.HoverEvent
-import org.bukkit.NamespacedKey
 
 enum class RoleAlignment {
     TRAITOR,
@@ -28,7 +26,7 @@ enum class RoleAlignment {
     val isEvil: Boolean
         get() = this.isTraitor || this.isEvilNeutral
 
-    val isInnocent: Boolean
+    val isPassive: Boolean
         get() = this.isSurvivor || this.isPassiveNeutral
 
     val isNeutral: Boolean

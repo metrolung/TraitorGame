@@ -2,32 +2,12 @@
 structure-search-radius: 6400
 
 gameplay:
-  meeting-cooldown: 120
+  time-between-meetings: 600
   discussion-time: 30
   voting-time: 90
   entity-damage-factor: 0.35
   end-if-no-evil: true
-
-role:
-  astral:
-    count: 1
-    chance: 100.0
-
-  mogul:
-    count: 1
-    chance: 100.0
-    money-goal: 1000.00
-
-  detective:
-    count: 1
-    chance: 100.0
-    notebook-cooldown: 3
-
-  jester:
-    count: 1
-    chance: 50.0
-    punishment: 60.0
-
+  waypoint-update-interval: 2
 
 chat:
   range: 15

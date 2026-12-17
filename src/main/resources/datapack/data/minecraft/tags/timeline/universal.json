@@ -1,0 +1,18 @@
+{
+  "values": [
+    "environment:sky_color/reset",
+    "environment:sky_color/r",
+    "environment:sky_color/g",
+    "environment:sky_color/b",
+    "environment:fog_color/reset",
+    "environment:fog_color/r",
+    "environment:fog_color/g",
+    "environment:fog_color/b",
+    "environment:fog_start_distance/reset",
+    "environment:fog_start_distance/value",
+    "environment:fog_end_distance/reset",
+    "environment:fog_end_distance/value",
+    "environment:cloud_fog_end_distance/reset",
+    "environment:cloud_fog_end_distance/value"
+  ]
+}
