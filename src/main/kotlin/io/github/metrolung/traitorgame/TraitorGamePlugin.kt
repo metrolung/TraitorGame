@@ -42,7 +42,7 @@ class TraitorGamePlugin : JavaPlugin(), EventRegistrar {
     lateinit var nametagManager: NametagManager
     lateinit var skinChanger: SkinChanger
     lateinit var chunkLoader: ChunkLoader
-    lateinit var songManager: SongManager
+    lateinit var resourcePackManager: ResourcePackManager
     lateinit var codewords: List<String>
 
 
@@ -70,17 +70,17 @@ class TraitorGamePlugin : JavaPlugin(), EventRegistrar {
         this.nametagManager = NametagManager()
         this.skinChanger = SkinChanger(this, this.server)
         this.chunkLoader = ChunkLoader(this, this.server)
-        this.songManager = SongManager(this)
+        this.resourcePackManager = ResourcePackManager(this)
 
         server.pluginManager.registerEvents(this.playerListManager, this)
         server.pluginManager.registerEvents(this.skinChanger, this)
         server.pluginManager.registerEvents(this.chunkLoader, this)
-        server.pluginManager.registerEvents(this.songManager, this)
+        server.pluginManager.registerEvents(this.resourcePackManager, this)
 
         server.pluginManager.registerEvents(DialogHelper, this)
 
         Floodgate.api?.eventBus?.subscribe(SkinApplyEvent::class.java, this.skinChanger::onSkinLoad)
-        Geyser.api?.eventBus()?.subscribe(this, GeyserDefineResourcePacksEvent::class.java, this.songManager::onDefineResourcePack)
+        Geyser.api?.eventBus()?.subscribe(this, GeyserDefineResourcePacksEvent::class.java, this.resourcePackManager::onDefineResourcePack)
 
         if (!File(dataFolder, "songs").isDirectory) {
             saveResource("songs/golden_brown.nbs", false)
@@ -147,7 +147,7 @@ class TraitorGamePlugin : JavaPlugin(), EventRegistrar {
 
         codewords = getResource("codewords.txt")?.bufferedReader(Charsets.UTF_8)?.readLines() ?: listOf("")
 
-        this.songManager.loadSongs()
+        this.resourcePackManager.loadSongs()
     }
 
     fun initRecipes() {

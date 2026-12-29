@@ -60,7 +60,7 @@ class LastChance(
         event.player.entity.health = 5.0
         event.player.entity.addPotionEffect(PotionEffect(PotionEffectType.RESISTANCE, 200, 2, true, true))
         event.player.entity.addPotionEffect(PotionEffect(PotionEffectType.FIRE_RESISTANCE, 200, 1, true, true))
-//        event.player.entity.addPotionEffect(PotionEffect(PotionEffectType.WEAKNESS, 200, 2, true, true))
+        event.player.entity.addPotionEffect(PotionEffect(PotionEffectType.WEAKNESS, 200, 1, true, true))
         event.player.entity.addPotionEffect(PotionEffect(PotionEffectType.GLOWING, 200, 0, true, true))
         event.player.entity.addPotionEffect(PotionEffect(PotionEffectType.SPEED, 100, 0, true, true))
     }

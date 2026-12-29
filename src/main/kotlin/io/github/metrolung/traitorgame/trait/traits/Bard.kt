@@ -12,7 +12,6 @@ import io.github.metrolung.traitorgame.OnlineSessionPlayer
 import io.github.metrolung.traitorgame.PersistentProvider
 import io.github.metrolung.traitorgame.Session
 import io.github.metrolung.traitorgame.SessionPlayer
-import io.github.metrolung.traitorgame.TraitorGamePlugin
 import io.github.metrolung.traitorgame.colored
 import io.github.metrolung.traitorgame.communication.actionbar.MessageProvider
 import io.github.metrolung.traitorgame.communication.actionbar.Section
@@ -35,7 +34,6 @@ import org.bukkit.Particle
 import org.bukkit.attribute.Attribute
 import org.bukkit.attribute.AttributeModifier
 import org.bukkit.inventory.ItemStack
-import org.bukkit.persistence.PersistentDataContainer
 import org.bukkit.persistence.PersistentDataType
 import org.bukkit.potion.PotionEffect
 import org.bukkit.potion.PotionEffectType
@@ -138,7 +136,7 @@ class Bard(
             return
         }
 
-        val song = player.plugin.songManager.randomSong() ?: return
+        val song = player.plugin.resourcePackManager.randomSong() ?: return
         val songPlayer = EntitySongPlayer(song, SoundCategory.RECORDS)
         songPlayer.addPlayer(player.entity)
         songPlayer.entity = player.entity
