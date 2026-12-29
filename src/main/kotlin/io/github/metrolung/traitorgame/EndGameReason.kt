@@ -1,12 +1,8 @@
 package io.github.metrolung.traitorgame
 
-import io.github.metrolung.traitorgame.role.RoleAlignment
-import io.github.metrolung.traitorgame.role.roles.Undead
-import io.github.metrolung.traitorgame.trait.NecromancerArmy
-import io.github.metrolung.traitorgame.trait.UndeadTrait
+import io.github.metrolung.traitorgame.trait.traits.NecromancerArmy
 import net.kyori.adventure.sound.Sound
 import net.kyori.adventure.text.Component
-import net.kyori.adventure.text.TextComponent
 import org.bukkit.NamespacedKey
 
 interface EndGameReason {
@@ -47,7 +43,7 @@ interface EndGameReason {
 
         override fun determineDefaultWinners(session: Session): Set<SessionPlayer> {
             return session.players.values.filterTo(mutableSetOf()) {
-                it.data[NecromancerArmy.NECROMANCER_ARMY_KEY]?.uniqueId == necromancer.uniqueId
+                it.data[NecromancerArmy.NECROMANCER_ARMY_KEY] == necromancer.uniqueId
             } + necromancer
         }
     }

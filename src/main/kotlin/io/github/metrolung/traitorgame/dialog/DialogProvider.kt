@@ -7,6 +7,6 @@ fun interface DialogProvider {
     fun get(): Dialog
 
     fun show(audience: Audience, key: Any = this) {
-        DialogManager.showDialog(audience, this, key)
+        DialogHelper.showDialog(audience, this, key)
     }
 }

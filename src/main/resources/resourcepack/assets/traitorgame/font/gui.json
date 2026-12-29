@@ -1,0 +1,67 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "traitorgame:item/gui/disguiser.png",
+      "chars": [
+        "a"
+      ],
+      "height": 55,
+      "ascent": 15
+    },
+    {
+      "type": "bitmap",
+      "file": "traitorgame:item/gui/sample_checker.png",
+      "chars": [
+        "b"
+      ],
+      "height": 109,
+      "ascent": 15
+    },
+    {
+      "type": "bitmap",
+      "file": "traitorgame:item/gui/merchandise.png",
+      "chars": [
+        "c"
+      ],
+      "height": 75,
+      "ascent": 15
+    },
+    {
+      "type": "bitmap",
+      "file": "traitorgame:item/gui/orb.png",
+      "chars": [
+        "d"
+      ],
+      "height": 101,
+      "ascent": 23
+    },
+    {
+      "type": "bitmap",
+      "file": "traitorgame:item/gui/orb_mid.png",
+      "chars": [
+        "e"
+      ],
+      "height": 101,
+      "ascent": 23
+    },
+    {
+      "type": "bitmap",
+      "file": "traitorgame:item/gui/orb_bad.png",
+      "chars": [
+        "f"
+      ],
+      "height": 101,
+      "ascent": 23
+    },
+    {
+      "type": "space",
+      "advances": {
+        "0": -10,
+        "5": -15,
+        "7": -173,
+        "8": -183
+      }
+    }
+  ]
+}

@@ -1,20 +1,13 @@
 package io.github.metrolung.traitorgame
 
 import io.github.metrolung.traitorgame.api.Floodgate
-import io.github.metrolung.traitorgame.trait.Ghost
-import io.github.metrolung.traitorgame.trait.Trait
-import io.papermc.paper.dialog.Dialog
-import io.papermc.paper.registry.data.dialog.ActionButton
-import io.papermc.paper.registry.data.dialog.DialogBase
-import io.papermc.paper.registry.data.dialog.action.DialogAction
-import io.papermc.paper.registry.data.dialog.body.DialogBody
-import io.papermc.paper.registry.data.dialog.type.DialogType
+import io.github.metrolung.traitorgame.dialog.DialogHelper
+import io.papermc.paper.registry.RegistryAccess
+import io.papermc.paper.registry.RegistryKey
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.sound.Sound
 import net.kyori.adventure.text.Component
-import net.kyori.adventure.text.event.ClickCallback
 import net.kyori.adventure.text.event.ClickEvent
-import net.kyori.adventure.text.event.HoverEvent
 import net.kyori.adventure.text.format.TextDecoration
 import net.kyori.adventure.title.Title
 import net.kyori.adventure.title.TitlePart
@@ -28,6 +21,7 @@ import org.bukkit.entity.Player
 import org.bukkit.entity.TextDisplay
 import org.bukkit.potion.PotionEffect
 import org.bukkit.potion.PotionEffectType
+import org.bukkit.util.Vector
 import org.geysermc.cumulus.form.ModalForm
 import org.geysermc.floodgate.api.player.FloodgatePlayer
 import org.joml.Matrix4f
@@ -54,8 +48,8 @@ class Meeting(
         private set
     private var turnout: MutableMap<Vote, Int>? = null
 
-    var oldWorldBorderSize: Double? = null
-    var oldWorldBorderCenter: Location? = null
+//    var oldWorldBorderSize: Double? = null
+//    var oldWorldBorderCenter: Location? = null
 
     var displayBellText: TextDisplay? = null
     var displayBellItem: ItemDisplay? = null
@@ -66,7 +60,6 @@ class Meeting(
 
     fun openVotingMenu(player: Player) {
         val bedrockConnection = Floodgate.getPlayer(player.uniqueId)
-        val options = mutableListOf<ActionButton>()
 
         val voteSkipText = if (bedrockConnection == null) {
             "⏭ Vote to Skip".colored(Colors.ORANGE)
@@ -80,66 +73,90 @@ class Meeting(
             "Vote to End Game".component
         }
 
-        options.add(
-            ActionButton
-                .builder(voteSkipText)
-                .action(DialogAction.customClick(
-                    { _, _ -> castVote(player, Vote.Skip) },
-                    ClickCallback.Options.builder().build()
-                ))
-                .width(150)
-                .build()
-        )
-
-        options.add(
-            ActionButton
-                .builder(voteEndText)
-                .action(DialogAction.customClick(
-                    { _, _ -> castVote(player, Vote.EndGame) },
-                    ClickCallback.Options.builder().build()
-                ))
-                .width(150)
-                .build()
-        )
-
-        for (votePlayer in session.players.values) {
-            if (!votePlayer.isAlive) {
-                continue
+        val dialog = DialogHelper.new("Vote Menu".component) {
+            body(closeAfter = true) {
+                text("Who would you like to vote?".component)
             }
+            buttons(2) {
+                commandButton(voteSkipText, "${NAMESPACE}:vote skip")
+                commandButton(voteEndText, "${NAMESPACE}:vote end")
 
-            options.add(
-                ActionButton
-                    .builder("Vote ${votePlayer.name}".component)
-                    .action(DialogAction.customClick(
-                        { _, _ -> castVote(player, Vote.PlayerVote(votePlayer)) },
-                        ClickCallback.Options.builder().build()
-                    ))
-                    .width(150)
-                    .build()
-            )
+                for (votePlayer in session.players.values) {
+                    if (!votePlayer.isAlive) {
+                        continue
+                    }
+
+                    if (!votePlayer.canBeVoted) {
+                        continue
+                    }
+
+                    commandButton("Vote ${votePlayer.name}".component, "${NAMESPACE}:vote player ${votePlayer.name}")
+                }
+            }
         }
 
-        val dialog = Dialog.create { builder ->
-            builder.empty()
-                .base(DialogBase
-                    .builder("Voting Menu".component)
-                    .body(
-                        listOf(
-                            DialogBody.plainMessage("Who would you like to vote for?".component),
-                        )
-                    )
-                    .canCloseWithEscape(true)
-                    .build()
-                )
-                .type(
-                    DialogType
-                        .multiAction(options)
-                        .columns(2)
-                        .build()
-                )
-        }
+        dialog.show(player, "vote")
 
-        player.showDialog(dialog)
+//        options.add(
+//            ActionButton
+//                .builder(voteSkipText)
+//                .action(DialogAction.customClick(
+//                    { _, _ -> castVote(player, Vote.Skip) },
+//                    ClickCallback.Options.builder().build()
+//                ))
+//                .width(150)
+//                .build()
+//        )
+//
+//        options.add(
+//            ActionButton
+//                .builder(voteEndText)
+//                .action(DialogAction.customClick(
+//                    { _, _ -> castVote(player, Vote.EndGame) },
+//                    ClickCallback.Options.builder().build()
+//                ))
+//                .width(150)
+//                .build()
+//        )
+//
+//        for (votePlayer in session.players.values) {
+//            if (!votePlayer.isAlive) {
+//                continue
+//            }
+//
+//            options.add(
+//                ActionButton
+//                    .builder("Vote ${votePlayer.name}".component)
+//                    .action(DialogAction.customClick(
+//                        { _, _ -> castVote(player, Vote.PlayerVote(votePlayer)) },
+//                        ClickCallback.Options.builder().build()
+//                    ))
+//                    .width(150)
+//                    .build()
+//            )
+//        }
+//
+//        val dialog = Dialog.create { builder ->
+//            builder.empty()
+//                .base(DialogBase
+//                    .builder("Voting Menu".component)
+//                    .body(
+//                        listOf(
+//                            DialogBody.plainMessage("Who would you like to vote for?".component),
+//                        )
+//                    )
+//                    .canCloseWithEscape(true)
+//                    .build()
+//                )
+//                .type(
+//                    DialogType
+//                        .multiAction(options)
+//                        .columns(2)
+//                        .build()
+//                )
+//        }
+//
+//        player.showDialog(dialog)
     }
 
 //    private fun bedrockVotingMenu(player: Player, connection: FloodgatePlayer) {
@@ -193,7 +210,7 @@ class Meeting(
             Component.text {
                 it.append("Return back to your previous location? ".colored(Colors.PURPLE))
                 it.append("[click]".colored(Colors.DARK_GRAY))
-            }.clickEvent(ClickEvent.runCommand("${TraitorGamePlugin.NAMESPACE}:back"))
+            }.clickEvent(ClickEvent.runCommand("${NAMESPACE}:back"))
         )
     }
 
@@ -202,7 +219,7 @@ class Meeting(
             Component.text {
                 it.append("Return back to your previous location with ".colored(Colors.PURPLE))
                 it.append("/back".colored(Colors.LAVENDER))
-            }.clickEvent(ClickEvent.runCommand("${TraitorGamePlugin.NAMESPACE}:back"))
+            }.clickEvent(ClickEvent.runCommand("${NAMESPACE}:back"))
         )
 
         val form = ModalForm
@@ -214,7 +231,7 @@ class Meeting(
 
         form.validResultHandler { response ->
             if (response.clickedFirst()) {
-                player.performCommand("${TraitorGamePlugin.NAMESPACE}:back")
+                player.performCommand("${NAMESPACE}:back")
             }
         }
 
@@ -264,13 +281,13 @@ class Meeting(
         )
         server.sendTitlePart(TitlePart.TITLE, Component.text("MEETING!").color(Colors.VERY_RED.textColor))
 
-        val worldBorder = session.settings.bellLocation.world.worldBorder
+//        val worldBorder = session.settings.bellLocation.world.worldBorder
 
-        oldWorldBorderSize = worldBorder.size
-        oldWorldBorderCenter = worldBorder.center
+//        oldWorldBorderSize = worldBorder.size
+//        oldWorldBorderCenter = worldBorder.center
 
-        worldBorder.size = 21.0
-        worldBorder.center = session.settings.bellLocation.toCenterLocation()
+//        worldBorder.size = 21.0
+//        worldBorder.center = session.settings.bellLocation.toCenterLocation()
 
         session.gatherAroundBell()
         server.playSound(Sound.sound {
@@ -305,7 +322,7 @@ class Meeting(
         this.state = State.Discussion
         this.timing = session.settings.discussionTimeTicks
 
-        session.plugin.actionBarManager.sendMessage(session.server.onlinePlayers, "Discussion started".component)
+        session.actionBarManager.sendMessage(session.server.onlinePlayers, "Discussion started".component)
     }
 
     fun startVoting() {
@@ -313,7 +330,7 @@ class Meeting(
         this.state = State.Voting
         this.timing = session.settings.votingTimeTicks
 
-        session.plugin.actionBarManager.sendMessage(session.server.onlinePlayers, "Voting started".component)
+        session.actionBarManager.sendMessage(session.server.onlinePlayers, "Voting started".component)
 
         session.forAllPlayers { player ->
             player.ifOnline { player ->
@@ -373,8 +390,7 @@ class Meeting(
                     val player = sessionPlayer.entity
                     if (player == null) {
                         server.sendMessage(Component.text("${sessionPlayer.name} has been voted. "))
-                        sessionPlayer.isAlive = false
-                        sessionPlayer.giveTrait(Ghost, Trait.TraitCause.Death)
+                        session.initDeadPlayer(sessionPlayer, null, emptyMap(), false)
                     } else {
                         server.sendMessage(
                             Component.text("${sessionPlayer.name} has been voted. ")
@@ -450,11 +466,11 @@ class Meeting(
     }
 
     fun deinit() {
-        val worldBorder = session.settings.bellLocation.world.worldBorder
+//        val worldBorder = session.settings.bellLocation.world.worldBorder
 
-        if (oldWorldBorderSize == null || oldWorldBorderCenter == null) {
-            session.plugin.logger.warning("Old world border data missing, startMeeting likely not started")
-        }
+//        if (oldWorldBorderSize == null || oldWorldBorderCenter == null) {
+//            session.plugin.logger.warning("Old world border data missing, startMeeting likely not started")
+//        }
 
         println("Deinit meeting")
 
@@ -462,8 +478,8 @@ class Meeting(
         displayBellText?.remove()
         interaction?.remove()
 
-        oldWorldBorderSize?.let { worldBorder.size = it }
-        oldWorldBorderCenter?.let { worldBorder.center = it }
+//        oldWorldBorderSize?.let { worldBorder.size = it }
+//        oldWorldBorderCenter?.let { worldBorder.center = it }
     }
 
     fun checkIfAllVotesMade() {
@@ -471,7 +487,7 @@ class Meeting(
             return
         }
 
-        if (votes.size == session.players.values.count { it.canVote() && it.isOnline }) {
+        if (votes.size == session.players.values.count { it.canVote && it.isOnline }) {
             this.startSuspense()
         }
     }
@@ -483,7 +499,7 @@ class Meeting(
             return "Voter is not alive".component
         }
 
-        if (!sessionPlayer.canVote()) {
+        if (!sessionPlayer.canVote) {
             return "You may not vote".component
         }
 
@@ -492,7 +508,7 @@ class Meeting(
                 return "Cannot vote this player".component
             }
 
-            if (!vote.player.traits().any { (trait, _) -> !trait.canBeVoted(vote.player) }) {
+            if (!vote.player.canBeVoted) {
                 return "Cannot vote this player".component
             }
         }
@@ -512,7 +528,7 @@ class Meeting(
                 .text("${voter.name} has voted ")
                 .append(
                     Component
-                        .text("[${votes.size}/${session.players.values.count { it.canVote() && it.isOnline }}]")
+                        .text("[${votes.size}/${session.players.values.count { it.canVote && it.isOnline }}]")
                         .color(Colors.LIGHT_GRAY.textColor)
                 )
         )
@@ -532,6 +548,30 @@ class Meeting(
 
     fun onServerTicked() {
         timing--
+
+        for (player in session.players.values) {
+            val entity = player.entity ?: continue
+
+            if (entity.world != meetingCenter.world) {
+                entity.teleport(meetingCenter)
+            }
+
+            val horizontalDisplacement = Vector(
+                entity.location.x - meetingCenter.x,
+                0.0,
+                entity.location.z - meetingCenter.z
+            )
+
+            if (horizontalDisplacement.lengthSquared() < 10*10) {
+                continue
+            }
+
+            if (horizontalDisplacement.lengthSquared() > 15*15) {
+                entity.teleport(meetingCenter)
+            } else {
+                entity.velocity = horizontalDisplacement.normalize().multiply(-0.4).setY(entity.velocity.y)
+            }
+        }
 
         val bounceOffset = 0.3 * (bounce * bounce - 1.3 * bounce) / -0.4225
         val sunkenOffset = 1.5 * (sunken * sunken)

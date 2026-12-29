@@ -1,64 +1,73 @@
 package io.github.metrolung.traitorgame.communication.actionbar
 
 import com.destroystokyo.paper.event.server.ServerTickEndEvent
-import com.github.retrooper.packetevents.util.Either
 import io.github.metrolung.traitorgame.Colors
+import io.github.metrolung.traitorgame.PersistentProvider
+import io.github.metrolung.traitorgame.Session
 import io.github.metrolung.traitorgame.colored
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.JoinConfiguration
-import org.bukkit.Server
+import org.bukkit.NamespacedKey
 import org.bukkit.entity.Player
-import org.bukkit.event.EventHandler
-import org.bukkit.event.Listener
 import java.util.UUID
 
 class ActionBarManager(
-    val server: Server
-) : Listener {
-    private val sections: MutableMap<UUID, Section> = mutableMapOf()
-//    private val sectionsByIdentifier: MutableMap<Key, Section> = mutableMapOf()
+    var session: Session
+) {
+    val sections: Map<UUID, Section>
+        field: MutableMap<UUID, Section> = mutableMapOf()
 
-    fun newSection(messageProvider: MessageProvider = MessageProvider.Null): Section {
-//        if (key != null) {
-//            getSection(key)?.let { section ->
-//                section.messageProvider = messageProvider
-//                return section
-//            }
-//        }
+    private val overrideSections: MutableMap<Key, Section> = mutableMapOf()
+
+    fun addSection(section: Section) {
+        sections[section.uniqueId] = section
+        if (section.overrideKey != null) {
+            overrideSections[section.overrideKey] = section
+        }
+    }
+
+    fun newSection(messageProvider: PersistentProvider<MessageProvider> = PersistentProvider.Null(), overrideKey: NamespacedKey? = null): Section {
+        if (overrideKey != null) {
+            overrideSections[overrideKey]?.let { oldSection -> removeSection(oldSection) }
+        }
 
         val id = UUID.randomUUID()
 
         val section = Section(
             this,
             id,
-//            identifier = key,
+            overrideKey = overrideKey,
             timeout = null,
             messageProvider = messageProvider,
             audience = mutableSetOf(),
         )
 
+        if (overrideKey != null) {
+            overrideSections[overrideKey] = section
+        }
+
         sections[id] = section
-//        if (key != null) {
-//            sectionsByIdentifier[key] = section
-//        }
 
         return section
     }
 
-    fun sendMessage(player: Player, time: Int = 100, message: MessageProvider) {
-        newSection(messageProvider = message).apply {
+    fun sendMessage(player: Player, time: Int = 100, overrideKey: NamespacedKey? = null, message: PersistentProvider<MessageProvider>) {
+        newSection(overrideKey = overrideKey, messageProvider = message).apply {
             timeout = time
             watch(player.uniqueId)
         }
     }
 
-    fun sendMessage(player: Player, message: Component, time: Int = 100) {
-        sendMessage(player, time) { message }
+    fun sendMessage(player: Player, message: Component, time: Int = 100, overrideKey: NamespacedKey? = null) {
+        sendMessage(player, time, overrideKey, PersistentProvider.StaticMessage(message))
     }
 
-    fun sendMessage(players: Iterable<Player>, time: Int = 100, message: MessageProvider) {
-        newSection(messageProvider = message).apply {
+    fun sendMessage(players: Iterable<Player>, message: PersistentProvider<MessageProvider>, time: Int = 100, overrideKey: NamespacedKey? = null) {
+        newSection(
+            overrideKey = overrideKey,
+            messageProvider = message
+        ).apply {
             timeout = time
             for (player in players) {
                 watch(player.uniqueId)
@@ -66,14 +75,16 @@ class ActionBarManager(
         }
     }
 
-    fun sendMessage(players: Iterable<Player>, message: Component, time: Int = 100) {
-        sendMessage(players, time) { message }
+    fun sendMessage(players: Iterable<Player>, message: Component, time: Int = 100, overrideKey: NamespacedKey? = null) {
+        sendMessage(players, PersistentProvider.StaticMessage(message), time, overrideKey)
     }
 
     fun removeSection(section: UUID): Section? {
         val section = sections.remove(section) ?: return null
-//        sectionsByIdentifier.remove(section.identifier)
         section.active = false
+        if (section.overrideKey != null) {
+            overrideSections.remove(section.overrideKey)
+        }
 
         return section
     }
@@ -82,19 +93,9 @@ class ActionBarManager(
         return removeSection(section.uniqueId)
     }
 
-//    fun removeSection(key: Key): Section? {
-//        return sectionsByIdentifier[key]?.let { section ->
-//            removeSection(section)
-//        }
-//    }
-
     fun getSection(id: UUID): Section? {
         return sections[id]
     }
-
-//    fun getSection(key: Key): Section? {
-//        return sectionsByIdentifier[key]
-//    }
 
     fun unwatchSection(player: UUID, section: Section, removeIfNoWatchers: Boolean = false) {
         if (!section.audience.contains(player)) {
@@ -122,7 +123,6 @@ class ActionBarManager(
         }
     }
 
-    @EventHandler
     fun tick(event: ServerTickEndEvent) {
         val componentsByPlayer = mutableMapOf<UUID, MutableList<Component>>()
 
@@ -134,16 +134,16 @@ class ActionBarManager(
                 section.timeout = timeout - 1
             }
 
-            val component = section.messageProvider.get() ?: continue
+            val component = section.messageProvider.get()?.get(this) ?: continue
             for (playerUuid in section.audience) {
                 val components = componentsByPlayer.getOrPut(playerUuid) { mutableListOf() }
                 components.add(component)
             }
         }
 
-        server.sendActionBar(Component.space())
+        session.server.sendActionBar(Component.space())
         for ((playerUuid, sections) in componentsByPlayer) {
-            val player = server.getPlayer(playerUuid) ?: continue
+            val player = session.server.getPlayer(playerUuid) ?: continue
 
             if (sections.isNotEmpty()) {
                 player.sendActionBar(

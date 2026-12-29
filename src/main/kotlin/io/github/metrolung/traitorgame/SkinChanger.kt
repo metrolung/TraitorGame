@@ -14,12 +14,16 @@ import org.geysermc.floodgate.api.event.skin.SkinApplyEvent
 import java.util.UUID
 
 class SkinChanger(val plugin: TraitorGamePlugin, val server: Server) : Listener {
-    val skinCache: MutableMap<UUID, PlayerProfile> = mutableMapOf()
+    val skinCache: MutableMap<UUID, Skin> = mutableMapOf()
 
-    fun setSkin(player: Player, otherProfile: PlayerProfile) {
+    fun setSkin(player: Player, skin: Skin) {
+//        val profile = player.playerProfile
+////        profile.setProperties(skin.getProperties())
+
         val profile = player.playerProfile
-        profile.setProperties(otherProfile.properties)
+        profile.setProperty(ProfileProperty("textures", skin.value, skin.signature))
         player.playerProfile = profile
+
         player.setNametagVisibility(false)
         player.server.scheduler.runTaskLater(plugin, { ->
             val vehicle = player.vehicle
@@ -38,33 +42,34 @@ class SkinChanger(val plugin: TraitorGamePlugin, val server: Server) : Listener 
     }
 
     // blocking
-    fun getDefaultSkin(uuid: UUID): PlayerProfile {
-        if (skinCache[uuid] != null) {
-            return skinCache[uuid]!!
+    fun getDefaultSkin(uuid: UUID): Skin {
+        skinCache[uuid]?.let {
+            return it
         }
 
         val profile = plugin.server.createProfile(uuid)
         profile.completeFromCache()
-        return profile
+        return Skin.fromProfile(profile)
     }
 
-    fun getCurrentSkin(player: UUID): PlayerProfile {
-        return server.getPlayer(player)?.playerProfile ?: getDefaultSkin(player)
-    }
-
-    fun newSkin(value: String, signature: String?): PlayerProfile {
-        val profile = server.createProfile(null, null)
-        profile.setProperty(ProfileProperty("textures", value, signature))
-        return profile
+    fun getCurrentSkin(uuid: UUID): Skin {
+        val player = server.getPlayer(uuid)
+        return if (player != null) {
+            Skin.fromPlayer(player)
+        } else {
+            getDefaultSkin(uuid)
+        }
     }
 
     @Subscribe
     fun onSkinLoad(event: SkinApplyEvent) {
-        skinCache[event.player().javaUniqueId] = newSkin(event.newSkin().value(), event.newSkin().signature())
+        skinCache[event.player().javaUniqueId] = Skin(event.newSkin().value(), event.newSkin().signature())
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
     fun onPlayerJoinEvent(event: PlayerJoinEvent) {
-        skinCache[event.player.uniqueId] = event.player.playerProfile
+        skinCache[event.player.uniqueId] = Skin.fromPlayer(event.player)
+
+
     }
 }

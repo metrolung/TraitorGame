@@ -5,12 +5,13 @@ import com.github.retrooper.packetevents.protocol.component.builtin.item.ItemSwi
 import com.github.retrooper.packetevents.protocol.player.InteractionHand
 import com.github.retrooper.packetevents.wrapper.PacketWrapper
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityAnimation
-import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityHeadLook
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSwingAnimation
 import io.papermc.paper.datacomponent.item.SwingAnimation
 import net.kyori.adventure.audience.Audience
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.TextComponent
+import net.kyori.adventure.text.event.ClickCallback
+import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.format.TextColor
 import net.kyori.adventure.text.format.TextDecoration
 import net.kyori.adventure.text.minimessage.MiniMessage
@@ -20,7 +21,6 @@ import org.bukkit.Location
 import org.bukkit.Registry
 import org.bukkit.attribute.Attribute
 import org.bukkit.attribute.AttributeModifier
-import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Player
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.map.MinecraftFont
@@ -29,6 +29,7 @@ import org.bukkit.util.Transformation
 import org.joml.AxisAngle4f
 import org.joml.Vector3f
 import java.time.Duration
+import java.util.Optional
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.time.Duration.Companion.seconds
@@ -71,17 +72,13 @@ fun Location.isSameBlockAs(other: Location): Boolean
         && this.blockY == other.blockY
         && this.blockZ == other.blockZ
 
-
-fun Player.resetStats() {
-    this.resetSpecificStats(
-        resetBasicStats = true,
-        resetAttributes = true,
-        resetAdvancements = true,
-        resetInventory = true,
-        resetEnderChest = true,
-        resetEnvironment = true
-    )
+fun String.camelToSnakeCase(): String {
+    val pattern = "(?<=.)[A-Z]".toRegex()
+    return this.replace(pattern, "_$0").lowercase()
 }
+
+fun <T : Any> T?.optional(): Optional<T> = Optional.ofNullable(this)
+
 
 // if this works im a genius
 fun getImperfectComponentWidth(component: Component): Int {
@@ -114,6 +111,22 @@ fun getImperfectComponentWidth(component: Component): Int {
     return max(recursive(component, false) - 1, 0)
 }
 
+fun Player.resetStats() {
+    this.resetSpecificStats(
+        resetBasicStats = true,
+        resetAttributes = true,
+        resetAdvancements = true,
+        resetInventory = true,
+        resetEnderChest = true,
+        resetEnvironment = true
+    )
+}
+
+
+private val BLACKLISTED_ATTRIBUTES = setOf(
+    Attribute.WAYPOINT_TRANSMIT_RANGE.key,
+    Attribute.WAYPOINT_RECEIVE_RANGE.key
+)
 fun Player.resetSpecificStats(
     resetBasicStats: Boolean = false,
     resetAttributes: Boolean = false,
@@ -123,12 +136,20 @@ fun Player.resetSpecificStats(
     resetEnvironment: Boolean = false,
 ) {
     if (resetAttributes) {
+        val type = this.type
+
         for (attribute in Registry.ATTRIBUTE.stream()) {
+            if (attribute.key in BLACKLISTED_ATTRIBUTES) {
+                continue
+            }
+
             val attributeInstance = getAttribute(attribute) ?: continue
-            attributeInstance.baseValue = attribute.defaultValue
             for (modifier in attributeInstance.modifiers) {
                 attributeInstance.removeModifier(modifier)
             }
+
+            val defaultAttribute = type.defaultAttributes.getAttribute(attribute) ?: continue
+            attributeInstance.baseValue = defaultAttribute.baseValue
         }
     }
 
@@ -187,7 +208,7 @@ fun Player.setNametagVisibility(shown: Boolean) {
 
 fun Player.setWaypointVisibility(shown: Boolean) {
     val attribute = this.getAttribute(Attribute.WAYPOINT_TRANSMIT_RANGE)!!
-    val waypointIdentifier = TraitorGamePlugin.key("hide_waypoint")
+    val waypointIdentifier = key("hide_waypoint")
 
     attribute.removeModifier(waypointIdentifier)
     if (!shown) {
@@ -195,14 +216,14 @@ fun Player.setWaypointVisibility(shown: Boolean) {
     }
 }
 
-fun LivingEntity.setHeadYaw(yaw: Float) {
-    for (entity in this.getNearbyEntities(100.0, 100.0, 100.0)) {
-        if (entity is Player) {
-            PacketEvents.getAPI().playerManager.sendPacket(entity,
-                WrapperPlayServerEntityHeadLook(entityId, server.currentTick.toFloat()))
-        }
-    }
-}
+//fun LivingEntity.setHeadYaw(yaw: Float) {
+//    for (entity in this.getNearbyEntities(100.0, 100.0, 100.0)) {
+//        if (entity is Player) {
+//            PacketEvents.getAPI().playerManager.sendPacket(entity,
+//                WrapperPlayServerEntityHeadLook(entityId, server.currentTick.toFloat()))
+//        }
+//    }
+//}
 
 fun Audience.sendTitle(
     title: Component = Component.text(""),
@@ -302,6 +323,14 @@ fun Player.swingHandClientside(equipmentSlot: EquipmentSlot, swingAnimation: Swi
             )
         )
     }
+}
+
+fun Component.onClick(options: ClickCallback.Options = ClickCallback.Options.builder().uses(ClickCallback.UNLIMITED_USES).build(), callback: (Audience) -> Unit): Component {
+    return this.clickEvent(ClickEvent.callback(callback, options))
+}
+
+fun Component.onClick(command: String): Component {
+    return this.clickEvent(ClickEvent.runCommand(command))
 }
 
 fun Color.lerp(other: Color, time: Float): Color = Color.fromARGB(

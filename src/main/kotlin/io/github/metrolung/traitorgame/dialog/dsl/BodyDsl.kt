@@ -1,13 +1,17 @@
 package io.github.metrolung.traitorgame.dialog.dsl
 
+import io.papermc.paper.registry.data.dialog.DialogBase
 import io.papermc.paper.registry.data.dialog.body.DialogBody
 import net.kyori.adventure.text.Component
 import org.bukkit.inventory.ItemStack
 
 class BodyDsl(
-    internal val elements: MutableList<DialogBody> = mutableListOf()
+    var closeAfter: Boolean = false
 ) {
-    fun line(text: Component, width: Int? = null) {
+    val elements: List<DialogBody>
+        field: MutableList<DialogBody> = mutableListOf()
+
+    fun text(text: Component, width: Int? = null) {
         if (width == null) {
             elements.add(DialogBody.plainMessage(text))
         } else {

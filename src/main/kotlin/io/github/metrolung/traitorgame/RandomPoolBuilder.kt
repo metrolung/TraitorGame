@@ -5,6 +5,7 @@ import io.github.metrolung.traitorgame.role.RoleAlignment
 import io.github.metrolung.traitorgame.role.roles.Survivor
 import io.github.metrolung.traitorgame.role.roles.Traitor
 import io.github.metrolung.traitorgame.trait.Trait
+import org.bukkit.persistence.PersistentDataContainer
 import org.checkerframework.common.returnsreceiver.qual.This
 import kotlin.random.Random
 
@@ -32,15 +33,13 @@ class RandomPoolBuilder<T>(
     }
 
     fun addSample(
-        maxAmount: Int,
-        minAmount: Int = 0,
+        count: Int,
         chance: Double = 1.0,
         group: String? = null,
         provider: () -> T
     ) {
         samples.add(Sample(
-            minAmount = minAmount,
-            maxAmount = maxAmount,
+            count = count,
             chance = chance,
             group = group,
             provider = provider
@@ -85,8 +84,7 @@ class RandomPoolBuilder<T>(
     )
 
     private data class Sample<T>(
-        val maxAmount: Int,
-        val minAmount: Int,
+        val count: Int,
         val chance: Double,
         val group: String?,
         val provider: () -> T
@@ -96,7 +94,7 @@ class RandomPoolBuilder<T>(
         @JvmStatic
         private fun <T> newPool(size: Int, samples: List<Sample<T>>, sampleGroups: Map<String, SampleGroup<T>>, random: Random = Random, default: () -> T): List<T> {
             // Construct sample group that is associated with its contained samples
-            val associatedSampleGroup = sortedMapOf<SampleGroup<T>?, MutableList<() -> T>>(Comparator { p0, p1 ->
+            val associatedSampleGroups = sortedMapOf<SampleGroup<T>?, MutableList<() -> T>>(Comparator { p0, p1 ->
                 val priority0 = p0?.priority ?: Double.NEGATIVE_INFINITY
                 val priority1 = p1?.priority ?: Double.NEGATIVE_INFINITY
 
@@ -108,53 +106,48 @@ class RandomPoolBuilder<T>(
             })
 
             // Add sample groups
-            associatedSampleGroup[null] = mutableListOf()
+            associatedSampleGroups[null] = mutableListOf()
             for (sampleGroup in sampleGroups.values) {
-                associatedSampleGroup[sampleGroup] = mutableListOf()
+                associatedSampleGroups[sampleGroup] = mutableListOf()
             }
 
             // Add samples to each sample group association
-            for ((maxAmount, minAmount, chance, group, provider) in samples) {
+            for ((count, chance, group, provider) in samples) {
                 val sampleGroup = sampleGroups[group]
-                val associatedSamples = associatedSampleGroup[sampleGroup] ?: associatedSampleGroup[null]!!
+                val associatedSampleGroup = associatedSampleGroups[sampleGroup] ?: associatedSampleGroups[null]!!
 
-                repeat(minAmount) {
-                    associatedSamples.add(provider)
-                }
-
-                repeat(maxAmount - minAmount) {
-                    if (random.nextDouble() < chance) {
-                        associatedSamples.add(provider)
+                if (random.nextDouble() < chance) {
+                    repeat(count) {
+                        associatedSampleGroup.add(provider)
                     }
                 }
             }
 
             // Apply limits to each group
-            for ((sampleGroup, associatedSamples) in associatedSampleGroup) {
-                if (sampleGroup?.limit == null) {
-                    continue
-                }
+            for ((sampleGroup, associatedSamples) in associatedSampleGroups) {
+                associatedSamples.shuffle(random)
 
-                val limit: Int = sampleGroup.limit
+                val groupLimit: Int = sampleGroup?.limit ?: continue
 
-                if (associatedSamples.size > limit) {
+                if (associatedSamples.size > groupLimit) {
                     // Drop extra samples if there are too many in a group
-                    associatedSamples.shuffle(random)
-                    repeat(associatedSamples.size - limit) {
-                        associatedSamples.removeLast() // remove excess in a random order
+                    repeat(associatedSamples.size - groupLimit) {
+                        associatedSamples.removeLast() // remove excess, since the list is already randomized it will just remove in a random order
                     }
-                } else if ((associatedSamples.size < limit) && (sampleGroup.groupDefault != null)) {
+                } else if ((associatedSamples.size < groupLimit) && (sampleGroup.groupDefault != null)) {
                     // Add defaults if group supports them
-                    repeat(limit - associatedSamples.size) {
+                    repeat(groupLimit - associatedSamples.size) {
                         associatedSamples.add(sampleGroup.groupDefault)
                     }
+                    // we added more elements so reshuffle
+                    associatedSamples.shuffle(random)
                 }
             }
 
             // Construct all samples and add the items to resulting pool, breaking early if the resulting pool is the required size
             val resultingPool = mutableListOf<T>()
 
-            for (associatedSamples in associatedSampleGroup.values) {
+            for (associatedSamples in associatedSampleGroups.values) {
                 for (sample in associatedSamples) {
                     if (resultingPool.size >= size) {
                         break
@@ -179,37 +172,17 @@ class RandomPoolBuilder<T>(
     }
 }
 
-private fun getRange(string: String?): IntRange? {
-    if (string == null) {
-        return null
-    }
-
-    val split = string.split("..")
-    if (split.size == 1) {
-        val max = split[0].toIntOrNull() ?: return null
-        return 0..max
-    }
-
-    if (split.size == 2) {
-        val min = split[0].toIntOrNull() ?: return null
-        val max = split[1].toIntOrNull() ?: return null
-        return min..max
-    }
-
-    return null
-}
-
-fun generateRolePool(playerCount: Int, traitorCount: Int, evilNeutralCount: Int, passiveNeutralCount: Int): List<Role> {
-    val rolePool = RandomPoolBuilder<Role>(
+fun generateRolePool(playerCount: Int, traitorCount: Int, evilNeutralCount: Int, passiveNeutralCount: Int): List<Role.Settings> {
+    val rolePool = RandomPoolBuilder(
         size = playerCount,
-        default = { Survivor() },
+        default = { Survivor.SETTINGS },
     )
 
     rolePool.addSampleGroup(
         "traitor",
         priority = 3.0,
         limit = traitorCount,
-        groupDefault = { Traitor() }
+        groupDefault = { Traitor.SETTINGS }
     )
 
     rolePool.addSampleGroup(
@@ -229,13 +202,7 @@ fun generateRolePool(playerCount: Int, traitorCount: Int, evilNeutralCount: Int,
         priority = 0.0
     )
 
-    for ((roleSettings, configurationSection) in RoleRegistry.registered.values) {
-        configurationSection.addDefault("chance", 100.0)
-        configurationSection.addDefault("amount", "0")
-
-        val chance = (configurationSection.getDouble("chance")) / 100.0
-        val range = getRange(configurationSection.getString("amount")) ?: 0..0
-
+    for ((roleSettings, configs) in Registries.roleRegistry.registered.values) {
         val group = when (roleSettings.alignment) {
             RoleAlignment.TRAITOR -> "traitor"
             RoleAlignment.EVIL_NEUTRAL -> "evilNeutral"
@@ -243,37 +210,49 @@ fun generateRolePool(playerCount: Int, traitorCount: Int, evilNeutralCount: Int,
             RoleAlignment.SURVIVOR -> "survivor"
         }
 
-        rolePool.addSample(
-            maxAmount = range.last,
-            minAmount = range.first,
-            chance = chance,
-            group = group,
-            provider = { roleSettings.provider() }
-        )
+        val samples = configs.getList("samples") ?: emptyList()
+        for (sample in samples) {
+            if (sample !is Map<*, *>) {
+                continue
+            }
+
+            val count = sample["count"] as? Int ?: continue
+            val chance = (sample["chance"] as Number).toDouble()
+
+            rolePool.addSample(
+                count = count,
+                chance = chance,
+                group = group,
+                provider = { roleSettings }
+            )
+        }
     }
 
     return rolePool.build()
 }
 
-fun generatePrimaryTraitPool(playerCount: Int): List<Trait?> {
-    val traitPool = RandomPoolBuilder<Trait?>(
+fun generatePrimaryTraitPool(playerCount: Int): List<Trait.Settings?> {
+    val traitPool = RandomPoolBuilder<Trait.Settings?>(
         size = playerCount,
         default = { null }
     )
 
-    for ((traitSettings, configs) in TraitRegistry.registered.values) {
-        configs.addDefault("chance", 100.0)
-        configs.addDefault("amount", "0")
+    for ((traitSettings, configs) in Registries.traitRegistry.registered.values) {
+        val samples = configs.getList("samples") ?: emptyList()
+        for (sample in samples) {
+            if (sample !is Map<*, *>) {
+                continue
+            }
 
-        val chance = (configs.getDouble("chance")) / 100.0
-        val range = getRange(configs.getString("amount")) ?: 0..0
+            val count = sample["count"] as? Int ?: continue
+            val chance = (sample["chance"] as? Number ?: continue).toDouble()
 
-        traitPool.addSample(
-            maxAmount = range.last,
-            minAmount = range.first,
-            chance = chance,
-            provider = { traitSettings.provider() }
-        )
+            traitPool.addSample(
+                count = count,
+                chance = chance,
+                provider = { traitSettings }
+            )
+        }
     }
 
     return traitPool.build()

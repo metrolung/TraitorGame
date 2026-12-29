@@ -8,7 +8,10 @@ import org.bukkit.Server
 import org.bukkit.block.Block
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Item
+import org.bukkit.event.entity.EntityDamageEvent
+import org.bukkit.inventory.CraftingInventory
 import org.bukkit.inventory.ItemStack
+import org.bukkit.inventory.Recipe
 
 interface TraitEvent {
     val session: Session
@@ -53,6 +56,11 @@ interface TraitEvent {
         override val player: SessionPlayer
     ) : TraitEvent
 
+    data class DeinitEvent(
+        override val session: Session,
+        override val player: SessionPlayer
+    ) : TraitEvent
+
     data class TickEvent(
         override val session: Session,
         override val player: SessionPlayer,
@@ -85,6 +93,16 @@ interface TraitEvent {
         override val player: OnlineSessionPlayer,
     ) : TraitEvent
 
+    data class CraftItem(
+        override val session: Session,
+        override val player: OnlineSessionPlayer,
+        val recipe: Recipe?,
+        val craftingInventory: CraftingInventory,
+        var resultItem: ItemStack?,
+//        override var isCancelled: Boolean = false,
+//        override var isHandled: Boolean = false
+    ) : TraitEvent
+
     data class ItemPickup(
         override val session: Session,
         override val player: OnlineSessionPlayer,
@@ -111,15 +129,19 @@ interface TraitEvent {
         val attackingEntity: Entity?
         val victimEntity: Entity?
         val isKilling: Boolean
+        val cause: EntityDamageEvent.DamageCause
+        val damageAmount: Double
 
         data class Direct(
             override val session: Session,
-            override val player: SessionPlayer,
+            override val player: OnlineSessionPlayer,
             override val attackingPlayer: OnlineSessionPlayer?,
             override val victimPlayer: OnlineSessionPlayer?,
             override val attackingEntity: Entity?,
             override val victimEntity: Entity?,
             override val isKilling: Boolean,
+            override val cause: EntityDamageEvent.DamageCause,
+            override var damageAmount: Double,
             override var isHandled: Boolean = false,
             override var isCancelled: Boolean = false,
         ) : DamageEvent, Cancellable
@@ -132,6 +154,8 @@ interface TraitEvent {
             override val attackingEntity: Entity?,
             override val victimEntity: Entity?,
             override val isKilling: Boolean,
+            override val cause: EntityDamageEvent.DamageCause,
+            override val damageAmount: Double
         ) : DamageEvent
     }
 }

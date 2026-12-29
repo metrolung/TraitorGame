@@ -15,6 +15,8 @@ object Colors {
     const val MID_GRAY = 0x777777
     const val DARK_GRAY = 0x555555
 
+    const val LORE = 0x888888
+
 
     const val TRAITOR_RED = 0xEA0941
     const val DETECTIVE_BLUE = 0x1E41ED
@@ -22,7 +24,7 @@ object Colors {
     const val SURVIVOR_TEAL = 0x01FFCC
     const val NEUTRAL_YELLOW = 0xF9D41B
     const val JESTER_PEACH = 0xFC7550
-    const val ASTRAL_PURPLE = 0xA94BFC
+    const val MYSTIC_PURPLE = 0xA94BFC
 
 
 

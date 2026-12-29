@@ -1,52 +1,61 @@
 package io.github.metrolung.traitorgame
 
-import com.github.retrooper.packetevents.resources.ResourceLocation
 import io.github.metrolung.traitorgame.api.Floodgate
 import io.github.metrolung.traitorgame.api.Geyser
 import io.github.metrolung.traitorgame.command.*
 import io.github.metrolung.traitorgame.communication.NametagManager
 import io.github.metrolung.traitorgame.communication.PlayerListManager
-import io.github.metrolung.traitorgame.communication.actionbar.ActionBarManager
-import io.github.metrolung.traitorgame.communication.waypoints.WaypointsManager
-import io.github.metrolung.traitorgame.dialog.DialogManager
+import io.github.metrolung.traitorgame.dialog.DialogHelper
 import io.github.metrolung.traitorgame.role.roles.*
-import io.github.metrolung.traitorgame.trait.*
+import io.github.metrolung.traitorgame.trait.traits.Bard
+import io.github.metrolung.traitorgame.trait.traits.Coroner
+import io.github.metrolung.traitorgame.trait.traits.Detective
+import io.github.metrolung.traitorgame.trait.traits.Baker
+import io.github.metrolung.traitorgame.trait.traits.Bouncy
+import io.github.metrolung.traitorgame.trait.traits.Forensic
+import io.github.metrolung.traitorgame.trait.traits.Ghost
+import io.github.metrolung.traitorgame.trait.traits.Intel
+import io.github.metrolung.traitorgame.trait.traits.JesterTrait
+import io.github.metrolung.traitorgame.trait.traits.LastChance
+import io.github.metrolung.traitorgame.trait.traits.NecromancerTrait
+import io.github.metrolung.traitorgame.trait.traits.IncognitoTrait
+import io.github.metrolung.traitorgame.trait.traits.MogulTrait
+import io.github.metrolung.traitorgame.trait.traits.Mystic
+import io.github.metrolung.traitorgame.trait.traits.Sheriff
+import io.github.metrolung.traitorgame.trait.traits.Swabber
+import io.github.metrolung.traitorgame.trait.traits.UndeadTrait
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents
 import org.bukkit.Material
-import org.bukkit.NamespacedKey
-import org.bukkit.entity.Entity
 import org.bukkit.inventory.ShapedRecipe
 import org.bukkit.plugin.java.JavaPlugin
 import org.geysermc.floodgate.api.event.skin.SkinApplyEvent
 import org.geysermc.geyser.api.event.EventRegistrar
-import org.geysermc.geyser.api.event.bedrock.SessionLoadResourcePacksEvent
 import org.geysermc.geyser.api.event.lifecycle.GeyserDefineResourcePacksEvent
 import java.io.File
-import java.nio.file.Files
 
 
 class TraitorGamePlugin : JavaPlugin(), EventRegistrar {
     lateinit var sessionManager: SessionManager
-    lateinit var waypointsManager: WaypointsManager
-    lateinit var actionBarManager: ActionBarManager
+//    lateinit var waypointsManager: WaypointsManager
+//    lateinit var actionBarManager: ActionBarManager
     lateinit var playerListManager: PlayerListManager
     lateinit var nametagManager: NametagManager
     lateinit var skinChanger: SkinChanger
     lateinit var chunkLoader: ChunkLoader
     lateinit var songManager: SongManager
+    lateinit var codewords: List<String>
 
-//    val mogul = roleManager.registerRole(Mogul.SETTINGS)
-//    val detective = roleManager.registerRole(Detective.SETTINGS)
-//    val astral = roleManager.registerRole(Astral.SETTINGS)
-//    val jester = roleManager.registerRole(Jester.SETTINGS)
+
 
     override fun reloadConfig() {
         super.reloadConfig()
-        TraitRegistry.updateConfigs()
-        RoleRegistry.updateConfigs()
+        Registries.roleRegistry.updateConfigs()
+        Registries.traitRegistry.updateConfigs()
     }
 
     override fun onEnable() {
+        Log.logger = this.slF4JLogger
+
         val pack = this.server.datapackManager.getPack(this.pluginMeta.name + "/provided");
         if (pack != null && pack.isEnabled) {
             this.slF4JLogger.info("Datapack loaded successfully!")
@@ -56,23 +65,19 @@ class TraitorGamePlugin : JavaPlugin(), EventRegistrar {
 
         Environment.initClocks(this.server)
 
-        this.sessionManager = SessionManager()
-        this.waypointsManager = WaypointsManager(this.server)
-        this.actionBarManager = ActionBarManager(this.server)
+        this.sessionManager = SessionManager(this)
         this.playerListManager = PlayerListManager(this, this.server)
         this.nametagManager = NametagManager()
         this.skinChanger = SkinChanger(this, this.server)
         this.chunkLoader = ChunkLoader(this, this.server)
         this.songManager = SongManager(this)
 
-        server.pluginManager.registerEvents(this.waypointsManager, this)
-        server.pluginManager.registerEvents(this.actionBarManager, this)
         server.pluginManager.registerEvents(this.playerListManager, this)
         server.pluginManager.registerEvents(this.skinChanger, this)
         server.pluginManager.registerEvents(this.chunkLoader, this)
         server.pluginManager.registerEvents(this.songManager, this)
 
-        server.pluginManager.registerEvents(DialogManager, this)
+        server.pluginManager.registerEvents(DialogHelper, this)
 
         Floodgate.api?.eventBus?.subscribe(SkinApplyEvent::class.java, this.skinChanger::onSkinLoad)
         Geyser.api?.eventBus()?.subscribe(this, GeyserDefineResourcePacksEvent::class.java, this.songManager::onDefineResourcePack)
@@ -83,40 +88,55 @@ class TraitorGamePlugin : JavaPlugin(), EventRegistrar {
         saveResource("config.yml", false)
         saveResource("roles.yml", false)
         saveResource("traits.yml", false)
+        saveResource("InstrumentsBE.mcpack", false)
 
-        TraitRegistry.setConfigFile(this, File(dataFolder, "traits.yml"))
-        RoleRegistry.setConfigFile(this, File(dataFolder, "roles.yml"))
+        PersistentProvider.EntityLocation.SETTINGS.register()
+        PersistentProvider.Null.SETTINGS.register()
+        PersistentProvider.StaticMessage.SETTINGS.register()
 
-        Survivor.SETTINGS.register(RoleRegistry)
-        Traitor.SETTINGS.register(RoleRegistry)
-        Mogul.SETTINGS.register(RoleRegistry)
-        Necromancer.SETTINGS.register(RoleRegistry)
-        Jester.SETTINGS.register(RoleRegistry)
-        Parasite.SETTINGS.register(RoleRegistry)
-        Shapeshifter.SETTINGS.register(RoleRegistry)
-        Undead.SETTINGS.register(RoleRegistry)
+        Bard.BardSection.SETTINGS.register()
+        Intel.IntelSection.SETTINGS.register()
+        JesterTrait.JesterSection.SETTINGS.register()
+        IncognitoTrait.IncognitoSection.SETTINGS.register()
 
-        Bard.SETTINGS.register(TraitRegistry)
-        Coroner.SETTINGS.register(TraitRegistry)
-        Detective.SETTINGS.register(TraitRegistry)
-        Forensic.SETTINGS.register(TraitRegistry)
-        Ghost.SETTINGS.register(TraitRegistry)
-        Intel.SETTINGS.register(TraitRegistry)
-        LastChance.SETTINGS.register(TraitRegistry)
-        NecromancerTrait.SETTINGS.register(TraitRegistry)
-        Pacifist.SETTINGS.register(TraitRegistry)
-        ShapeshifterTrait.SETTINGS.register(TraitRegistry)
-        Sheriff.SETTINGS.register(TraitRegistry)
-        Swabber.SETTINGS.register(TraitRegistry)
-        UndeadTrait.SETTINGS.register(TraitRegistry)
-        Victim.SETTINGS.register(TraitRegistry)
+        Registries.traitRegistry.addConfigurationFile(this.namespace(), File(dataFolder, "traits.yml"))
+        Registries.roleRegistry.addConfigurationFile(this.namespace(), File(dataFolder, "roles.yml"))
 
-        RoleRegistry.updateConfigs()
-        TraitRegistry.updateConfigs()
+        Survivor.SETTINGS.register()
+        Traitor.SETTINGS.register()
+        Mogul.SETTINGS.register()
+        Necromancer.SETTINGS.register()
+        Jester.SETTINGS.register()
+        Infector.SETTINGS.register()
+        Incognito.SETTINGS.register()
+        Undead.SETTINGS.register()
 
+        Bard.SETTINGS.register()
+        Bouncy.SETTINGS.register()
+        Coroner.SETTINGS.register()
+        Detective.SETTINGS.register()
+        Baker.SETTINGS.register()
+        Forensic.SETTINGS.register()
+        Ghost.SETTINGS.register()
+        Intel.SETTINGS.register()
+        JesterTrait.SETTINGS.register()
+        LastChance.SETTINGS.register()
+        MogulTrait.SETTINGS.register()
+        Mystic.SETTINGS.register()
+        NecromancerTrait.SETTINGS.register()
+        IncognitoTrait.SETTINGS.register()
+        Sheriff.SETTINGS.register()
+        Swabber.SETTINGS.register()
+        UndeadTrait.SETTINGS.register()
+
+        Registries.roleRegistry.updateConfigs()
+        Registries.traitRegistry.updateConfigs()
+
+        roleCommand(this)
+        traitCommand(this)
         this.lifecycleManager.registerEventHandler(LifecycleEvents.COMMANDS) { event ->
             event.registrar().register(TraitorGameCommand(this).create().build())
-            event.registrar().register(RoleCommand(this).create().build())
+//            event.registrar().register(RoleCommand(this).create().build())
             event.registrar().register(VoteCommand(this).create().build())
             event.registrar().register(BackCommand(this).create().build())
             event.registrar().register(InfoCommand.create().build())
@@ -125,17 +145,13 @@ class TraitorGamePlugin : JavaPlugin(), EventRegistrar {
 
         initRecipes()
 
-        //
-
-        saveResource("InstrumentsBE.mcpack", false)
-
-        //
+        codewords = getResource("codewords.txt")?.bufferedReader(Charsets.UTF_8)?.readLines() ?: listOf("")
 
         this.songManager.loadSongs()
     }
 
     fun initRecipes() {
-        val swabRecipe = ShapedRecipe(key("swab"), Swabber.SWAB.apply { amount = 4 })
+        val swabRecipe = ShapedRecipe(key("swab"), Swabber.swab.apply { amount = 4 })
         swabRecipe.shape(
             " s ",
             " | ",
@@ -148,19 +164,6 @@ class TraitorGamePlugin : JavaPlugin(), EventRegistrar {
     }
 
     override fun onDisable() {
-        sessionManager.endSession()
-    }
-
-    companion object {
-        const val NAMESPACE = "traitorgame"
-
-        fun key(s: String) = NamespacedKey(NAMESPACE, s)
-        fun resource(s: String) = ResourceLocation(NAMESPACE, s)
-    }
-
-    fun getCodewords(): List<String> {
-        val codewords = getResource("codewords.txt") ?: return listOf("sus")
-        val reader = codewords.bufferedReader(Charsets.UTF_8)
-        return reader.readLines()
+        sessionManager.saveSession()
     }
 }

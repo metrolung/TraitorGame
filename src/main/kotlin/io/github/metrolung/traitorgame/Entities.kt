@@ -8,16 +8,16 @@ import java.util.UUID
 object Entities {
 
     // Prevent a specific entity from picking up an item
-    val NO_PICKUP_BY_KEY = TraitorGamePlugin.key("no_pickup_by")
+    val NO_PICKUP_BY_KEY = key("no_pickup_by")
 
     // Whether an item can be picked up by a hopper
-    val NO_HOPPER_PICKUP_KEY = TraitorGamePlugin.key("no_hopper")
+    val NO_HOPPER_PICKUP_KEY = key("no_hopper")
 
     // Whether an item can merge
-    val NO_MERGE_KEY = TraitorGamePlugin.key("no_merge")
+    val NO_MERGE_KEY = key("no_merge")
 
     // Pass through interaction events to another entity
-    val INTERACTION_PASSTHROUGH_KEY = TraitorGamePlugin.key("passthrough")
+    val INTERACTION_PASSTHROUGH_KEY = key("passthrough")
 
     var Item.noPickupBy: UUID?
         set(value) {

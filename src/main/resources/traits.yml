@@ -1,16 +1,18 @@
 
-sheriff:
-  amount: 0..2
-  chance: 100%
-
-coroner:
-  amount: 1
-  chance: 100%
-
-detective:
-  amount: 1
-  chance: 100%
+baker:
+  samples: 0 100%
 
 bard:
-  amount: 1
-  chance: 100%
+  samples: 0 100%
+
+bouncy:
+  samples: 0 100%
+
+coroner:
+  samples: 0 100%
+
+detective:
+  samples: 0 100%
+
+sheriff:
+  amount: 0 100%

@@ -5,7 +5,7 @@ import com.mojang.brigadier.arguments.DoubleArgumentType
 import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
-import io.github.metrolung.traitorgame.RoleRegistry
+import io.github.metrolung.traitorgame.Registries
 import io.github.metrolung.traitorgame.SessionSettings
 import io.github.metrolung.traitorgame.TraitorGamePlugin
 import io.github.metrolung.traitorgame.WorldBorderHelper
@@ -60,7 +60,7 @@ class TraitorGameCommand(private val plugin: TraitorGamePlugin) {
                     ) }
                     .then(Commands.argument("role", ArgumentTypes.namespacedKey())
                         .suggests { _, builder ->
-                            for (key in RoleRegistry.registered.values) {
+                            for (key in Registries.roleRegistry.registered.values) {
                                 builder.suggest(key.value.key.toString())
                             }
                             builder.buildFuture()
@@ -73,8 +73,17 @@ class TraitorGameCommand(private val plugin: TraitorGamePlugin) {
                     )
                 )
             )
+            .then(Commands.literal("save")
+                .executes { ctx -> this.executeSave(ctx) }
+            )
+            .then(Commands.literal("load")
+                .executes { ctx -> this.executeLoad(ctx) }
+            )
             .then(Commands.literal("end")
-                .executes { ctx -> this.executeEnd(ctx) }
+                .executes { ctx -> this.executeEnd(ctx, false) }
+                .then(Commands.literal("quick")
+                    .executes { ctx -> this.executeEnd(ctx, true) }
+                )
             )
             .then(Commands.literal("wbhelper")
                 .then(Commands.argument("diameter", DoubleArgumentType.doubleArg(0.0))
@@ -83,9 +92,6 @@ class TraitorGameCommand(private val plugin: TraitorGamePlugin) {
             )
             .then(Commands.literal("forcemeeting")
                 .executes { ctx -> this.executeForceMeeting(ctx) }
-            )
-            .then(Commands.literal("result")
-                .executes { ctx -> this.executeResult(ctx) }
             )
             .then(Commands.literal("reloadconfigs")
                 .executes { ctx -> this.executeReloadConfigs(ctx) }
@@ -98,12 +104,8 @@ class TraitorGameCommand(private val plugin: TraitorGamePlugin) {
             return Command.SINGLE_SUCCESS
         }
 
-        val survivor = Survivor()
-        val role = if (roleKey != null) {
-            RoleRegistry[roleKey]?.value?.provider() ?: survivor
-        } else {
-            survivor
-        }
+        val survivor = Survivor.SETTINGS
+        val role = roleKey?.let { Registries.roleRegistry[it]?.value } ?: survivor
 
         for (player in players) {
             val sessionPlayer = session.players[player.uniqueId]
@@ -131,14 +133,8 @@ class TraitorGameCommand(private val plugin: TraitorGamePlugin) {
         passiveNeutralCount: Int,
         evilNeutralCount: Int
     ): Int {
-        if (plugin.sessionManager.isSessionActive) {
-            ctx.source.sender.sendPlainMessage("Session currently active")
-            return Command.SINGLE_SUCCESS
-        }
-
-        plugin.sessionManager.startSession(
+        val success = plugin.sessionManager.startSession(
             plugin.server,
-            plugin,
             SessionSettings.create(
                 plugin,
                 traitorCount,
@@ -148,16 +144,47 @@ class TraitorGameCommand(private val plugin: TraitorGamePlugin) {
             )
         )
 
+        if (success) {
+            ctx.source.sender.sendMessage("Session started")
+        } else {
+            ctx.source.sender.sendMessage("Session already active")
+        }
+
         return Command.SINGLE_SUCCESS
     }
 
-    private fun executeEnd(ctx: CommandContext<CommandSourceStack>): Int {
-        val session = plugin.sessionManager.session ?: run {
-            ctx.source.sender.sendMessage("No active session")
-            return Command.SINGLE_SUCCESS
+    private fun executeEnd(ctx: CommandContext<CommandSourceStack>, quick: Boolean = false): Int {
+        val success = plugin.sessionManager.endSession(quick = quick)
+
+        if (success) {
+            ctx.source.sender.sendMessage("Session ended")
+        } else {
+            ctx.source.sender.sendMessage("No session to end")
         }
 
-        session.endSession()
+        return Command.SINGLE_SUCCESS
+    }
+
+    private fun executeSave(ctx: CommandContext<CommandSourceStack>): Int {
+        val success = plugin.sessionManager.saveSession()
+
+        if (success) {
+            ctx.source.sender.sendMessage("Session saved and halted")
+        } else {
+            ctx.source.sender.sendMessage("No session to save")
+        }
+
+        return Command.SINGLE_SUCCESS
+    }
+
+    private fun executeLoad(ctx: CommandContext<CommandSourceStack>): Int {
+        val success = plugin.sessionManager.loadSession(ctx.source.sender.server)
+
+        if (success) {
+            ctx.source.sender.sendMessage("Session loaded")
+        } else {
+            ctx.source.sender.sendMessage("Session already active")
+        }
 
         return Command.SINGLE_SUCCESS
     }
@@ -184,32 +211,6 @@ class TraitorGameCommand(private val plugin: TraitorGamePlugin) {
         }
 
         session.startMeeting()
-
-        return Command.SINGLE_SUCCESS
-    }
-
-    private fun executeResult(ctx: CommandContext<CommandSourceStack>): Int {
-        val oldSession = plugin.sessionManager.oldSession
-
-        val executor = ctx.source.executor as? Player ?: run {
-            ctx.source.sender.sendPlainMessage("Executor must be player")
-            return Command.SINGLE_SUCCESS
-        }
-
-        if (oldSession == null) {
-            ctx.source.sender.sendPlainMessage("No previous session")
-            return Command.SINGLE_SUCCESS
-        }
-
-//        val endGameText = oldSession.endGameText
-//        if (endGameText == null) {
-//            ctx.source.sender.sendPlainMessage("Could not retrieve end game message")
-//            return Command.SINGLE_SUCCESS
-//        }
-//
-//        for (line in endGameText) {
-//            executor.sendMessage(line)
-//        }
 
         return Command.SINGLE_SUCCESS
     }

@@ -1,20 +1,39 @@
 package io.github.metrolung.traitorgame
 
-import com.destroystokyo.paper.profile.PlayerProfile
 import io.github.metrolung.traitorgame.ItemStacks.traitItem
 import io.github.metrolung.traitorgame.api.Geyser
 import io.github.metrolung.traitorgame.communication.InfoPresenter
-import io.github.metrolung.traitorgame.role.Role
-import io.github.metrolung.traitorgame.trait.Trait
-import io.github.metrolung.traitorgame.trait.event.TraitEvent
 import io.github.metrolung.traitorgame.communication.waypoints.Tracker
+import io.github.metrolung.traitorgame.data.ListDataType
+import io.github.metrolung.traitorgame.data.MutableDataContainer
+import io.github.metrolung.traitorgame.data.OptionalDataType
+import io.github.metrolung.traitorgame.data.UUIDDataType
+import io.github.metrolung.traitorgame.role.Role
+import io.github.metrolung.traitorgame.role.roles.Survivor
+import io.github.metrolung.traitorgame.trait.Trait
+import io.github.metrolung.traitorgame.trait.TraitCause
+import io.github.metrolung.traitorgame.trait.event.TraitEvent
+import io.github.metrolung.traitorgame.trait.traits.Swabber
+import io.papermc.paper.persistence.PersistentDataKey
 import net.kyori.adventure.key.Key
+import org.bukkit.GameMode
 import org.bukkit.Location
 import org.bukkit.Server
 import org.bukkit.entity.Player
-import org.bukkit.plugin.Plugin
+import org.bukkit.persistence.PersistentDataAdapterContext
+import org.bukkit.persistence.PersistentDataContainer
+import org.bukkit.persistence.PersistentDataType
 import java.lang.ref.WeakReference
 import java.util.*
+import kotlin.Any
+import kotlin.Boolean
+import kotlin.Comparator
+import kotlin.Int
+import kotlin.String
+import kotlin.Unit
+import kotlin.error
+import kotlin.jvm.optionals.getOrNull
+import kotlin.let
 
 interface SessionPlayer {
     val uniqueId: UUID
@@ -27,24 +46,59 @@ interface SessionPlayer {
     var canReturn: Boolean
     var isAlive: Boolean
 
-    val data: TypedDataHolder
+    val appearances: List<Appearance?>
 
     val entity: Player?
     val onlineSessionPlayer: OnlineSessionPlayer?
+    val queuedActions: MutableList<WhenOnlineAction?>
 
-    // TODO: replace Muted with a trait so it has better compatibility
-    fun setMuted(muted: Boolean)
-    fun isMuted(): Boolean
+    val data: MutableDataContainer
 
-    fun traits(): Sequence<Pair<Trait, Trait.TraitCause>>
-    fun giveTrait(trait: Trait, cause: Trait.TraitCause = Trait.TraitCause.Unspecified, showMessage: Boolean = true)
-    fun removeTrait(trait: Trait, cause: Trait.TraitCause? = null, showMessage: Boolean = true)
-    fun removeTrait(key: Key, cause: Trait.TraitCause? = null, showMessage: Boolean = true)
-    fun giveRoleTraits(override: Boolean = true)
-    fun changeRole(role: Role)
+    val traits: Map<UUID, Trait>
+
+    fun traitsByPrecedence(): Sequence<Trait>
+    fun giveTrait(trait: Trait.Provider, cause: TraitCause = TraitCause.Unspecified, showMessage: Boolean = true, dedupe: Boolean = true,
+                  giveAuxiliaryTraits: Boolean = true, doEvent: Boolean = true): Trait
+
+
+    /**
+     * Removes a specific [cause] from a trait. If the trait has no remaining causes, it will be removed using [SessionPlayer.removeTrait].
+     * If [showMessage] is true, and the trait is a visible trait, a message will be sent to the player.
+     */
+    fun removeTraitCause(id: UUID, cause: TraitCause, showMessage: Boolean = true)
+    /**
+     * Removes a specific [cause] from a trait. If the trait has no remaining causes, it will be removed using [SessionPlayer.removeTrait].
+     * If [showMessage] is true, and the trait is a visible trait, a message will be sent to the player.
+     */
+    fun removeTraitCause(key: Key, cause: TraitCause, showMessage: Boolean = true)
+    /**
+     * Removes a specific [cause] from a trait. If the trait has no remaining causes, it will be removed using [SessionPlayer.removeTrait].
+     * If [showMessage] is true, and the trait is a visible trait, a message will be sent to the player.
+     */
+    fun removeTraitCause(trait: Trait, cause: TraitCause, showMessage: Boolean = true)
+
+    /**
+     * Removes a trait from a player specified by the trait's [id].
+     * If [showMessage] is true, and the trait is a visible trait, a message will be sent to the player.
+     */
+    fun removeTrait(id: UUID, showMessage: Boolean = true)
+    /**
+     * Removes all traits from a player that have the specified [key].
+     * If [showMessage] is true, and the trait is a visible trait, a message will be sent to the player.
+     */
+    fun removeTrait(key: Key, showMessage: Boolean = true)
+    /**
+     * Removes a specified [trait] from a player.
+     * If [showMessage] is true, and the trait is a visible trait, a message will be sent to the player.
+     */
+    fun removeTrait(trait: Trait, showMessage: Boolean = true)
+
+    fun giveRoleTraits(doEvents: Boolean = true)
+    fun changeRole(role: Role.Provider, showMessage: Boolean = true, giveRoleTraits: Boolean = true, doEvents: Boolean = true): Role
     fun setAppearance(sessionPlayer: SessionPlayer): Int
-    fun setAppearance(skin: PlayerProfile? = null, name: String? = null, appearAs: SessionPlayer? = null): Int
+    fun setAppearance(skin: Skin? = null, name: String? = null, uuid: UUID? = null): Int
     fun setAppearance(appearance: Appearance): Int
+    fun setAppearances(appearance: Iterable<Appearance?>)
     fun removeAppearance(appearance: Int)
     fun getDefaultAppearance(): Appearance
     fun getAppearance(): Appearance
@@ -54,39 +108,147 @@ interface SessionPlayer {
     fun ifOnline(action: (sessionPlayer: OnlineSessionPlayer) -> Unit)
     fun whenOnline(action: (sessionPlayer: OnlineSessionPlayer) -> Unit)
     fun notifyOnline()
-}
 
-fun SessionPlayer(
-    uniqueId: UUID,
-    name: String,
-    role: Role,
-    session: Session,
-    tracker: Tracker
-): SessionPlayer = SessionPlayerImpl(
-    uniqueId = uniqueId,
-    name = name,
-    role = role,
-    session = session,
-    tracker = tracker
-)
+    class RefDataType(val session: Session) : PersistentDataType<PersistentDataContainer, SessionPlayer> {
+        companion object {
+            val uuidKey = PersistentDataKey.of(key("uuid"), UUIDDataType)
+        }
+
+        override fun getPrimitiveType() = PersistentDataContainer::class.java
+        override fun getComplexType() = SessionPlayer::class.java
+
+        override fun toPrimitive(
+            complex: SessionPlayer,
+            context: PersistentDataAdapterContext
+        ): PersistentDataContainer {
+            val pdc = context.newPersistentDataContainer()
+            pdc[uuidKey] = complex.uniqueId
+            return pdc
+        }
+
+        override fun fromPrimitive(
+            primitive: PersistentDataContainer,
+            context: PersistentDataAdapterContext
+        ): SessionPlayer {
+            val uuid = primitive[uuidKey]
+            return session.players[uuid]!!
+        }
+    }
+
+    class DataType(val session: Session) : PersistentDataType<PersistentDataContainer, SessionPlayer> {
+        companion object {
+            val uuidKey = PersistentDataKey.of(key("uuid"), UUIDDataType)
+            val nameKey = PersistentDataKey.of(key("name"), PersistentDataType.STRING)
+            val appearancesKey = PersistentDataKey.of(key("appearances"), ListDataType(OptionalDataType(Appearance.DataType)))
+            val isAliveKey = PersistentDataKey.of(key("is_alive"), PersistentDataType.BOOLEAN)
+            fun roleKey(sessionPlayer: SessionPlayer) = PersistentDataKey.of(
+                key("role"),
+                Role.DataType(sessionPlayer)
+            )
+            fun traitsKey(sessionPlayer: SessionPlayer) = PersistentDataKey.of(
+                key("traits"),
+                ListDataType(Trait.DataType(sessionPlayer))
+            )
+        }
+
+        override fun getPrimitiveType() = PersistentDataContainer::class.java
+        override fun getComplexType() = SessionPlayer::class.java
+
+        override fun toPrimitive(
+            complex: SessionPlayer,
+            context: PersistentDataAdapterContext
+        ): PersistentDataContainer {
+            val pdc = context.newPersistentDataContainer()
+
+            pdc[uuidKey] = complex.uniqueId
+            pdc[nameKey] = complex.name
+            pdc[appearancesKey] = complex.appearances.mapTo(mutableListOf()) { it.optional() }
+            pdc[isAliveKey] = complex.isAlive
+            pdc[roleKey(complex)] = complex.role
+            pdc[traitsKey(complex)] = complex.traitsByPrecedence().toMutableList()
+
+            return pdc
+        }
+
+        override fun fromPrimitive(
+            primitive: PersistentDataContainer,
+            context: PersistentDataAdapterContext
+        ): SessionPlayer {
+            val uuid = primitive[uuidKey]!!
+            val name = primitive[nameKey]!!
+            val isAlive = primitive[isAliveKey]!!
+
+            val sessionPlayer: SessionPlayer = SessionPlayerImpl(
+                uniqueId = uuid,
+                name = name,
+                roleProvider = Survivor.SETTINGS.provider,
+                session = session,
+                tracker = session.waypointManager.newTracker(PersistentProvider.EntityLocation(uuid))
+            )
+
+            val role = primitive[roleKey(sessionPlayer)]!!
+            val traits = primitive[traitsKey(sessionPlayer)]!!
+            val appearances = primitive[appearancesKey]!!.map { it.getOrNull() }
+
+            sessionPlayer.setAppearances(appearances)
+            sessionPlayer.changeRole({ _, _ -> role }, showMessage = false, giveRoleTraits = false, doEvents = false)
+
+            for (trait in traits) {
+                for (cause in trait.causes) {
+                    sessionPlayer.giveTrait(
+                        trait = { _, _, _, _ -> trait },
+                        cause = cause,
+                        showMessage = false,
+                        dedupe = false,
+                        doEvent = false,
+                        giveAuxiliaryTraits = false
+                    )
+                }
+            }
+
+            sessionPlayer.isAlive = isAlive
+
+            return sessionPlayer
+        }
+    }
+
+    companion object {
+        operator fun invoke(
+            uniqueId: UUID,
+            name: String,
+            roleProvider: Role.Provider,
+            session: Session,
+            tracker: Tracker
+        ): SessionPlayer = SessionPlayerImpl(
+            uniqueId = uniqueId,
+            name = name,
+            session = session,
+            tracker = tracker,
+            roleProvider = roleProvider,
+        )
+    }
+}
 
 private class SessionPlayerImpl(
     override val uniqueId: UUID,
     override val name: String,
-    role: Role,
     override val session: Session,
-    override val tracker: Tracker
+    override val tracker: Tracker,
+    roleProvider: Role.Provider,
+    traits: Iterable<Trait> = emptyList(),
+    override val queuedActions: MutableList<WhenOnlineAction?> = mutableListOf(),
+    override val data: MutableDataContainer = MutableDataContainer()
 ) : SessionPlayer {
-    private val appearances = mutableListOf<Appearance?>()
+//    override val appearances = mutableListOf<Appearance?>()
+    override val appearances: List<Appearance?>
+        field = mutableListOf<Appearance?>()
 
-    override var role: Role = role
+    override var role: Role = roleProvider(MutableDataContainer(), this)
         private set
 
     override var returnLocation: Location? = null
     override var canReturn: Boolean = false
     override var isAlive: Boolean = true
-
-    override val data = TypedDataHolder()
 
     override val entity: Player?
         get() = server.getPlayer(uniqueId)
@@ -94,89 +256,133 @@ private class SessionPlayerImpl(
     override val onlineSessionPlayer: OnlineSessionPlayer?
         get() = entity?.let { player -> OnlineSessionPlayerImpl(this, WeakReference(player)) }
 
-    private var muted: Boolean = false
+//    override val data: PersistentDataContainer = session.mainWorld.persistentDataContainer.adapterContext.newPersistentDataContainer()
 
-    override fun setMuted(muted: Boolean) {
-        this.muted = muted
-    }
-
-    override fun isMuted(): Boolean = muted
-
-    private val traits = sortedSetOf<Trait>(Comparator { a, b ->
+    override val traits: Map<UUID, Trait>
+        field: MutableMap<UUID, Trait> = traits.associateByTo(mutableMapOf()) { it.uniqueId }
+    private val sortedTraits = sortedSetOf<Trait>(Comparator { a, b ->
         if (a.settings.priority == b.settings.priority) {
-            return@Comparator a.settings.key.compareTo(b.settings.key)
+            return@Comparator a.uniqueId.compareTo(b.uniqueId)
         }
         b.settings.priority.compareTo(a.settings.priority)
-    })
-    private val traitCauses = mutableMapOf<Trait, Trait.TraitCause>()
+    }).apply { addAll(traits) }
 
-    override fun traits(): Sequence<Pair<Trait, Trait.TraitCause>> {
-        return traits.asSequence().map { trait -> trait to (traitCauses[trait] ?: Trait.TraitCause.Unspecified) }
+    val traitBuckets = mutableMapOf<Key, MutableMap<UUID, Trait>>().apply {
+        for (trait in traits) {
+            this.getOrPut(trait.settings.key) { mutableMapOf() }[trait.uniqueId] = trait
+        }
+    }
+
+//    private val traitCauses = mutableMapOf<UUID, MutableSet<TraitCause>>()
+
+    override fun traitsByPrecedence(): Sequence<Trait> {
+        return sortedTraits.asSequence()
     }
 
     override fun giveTrait(
-        trait: Trait,
-        cause: Trait.TraitCause,
-        showMessage: Boolean
-    ) {
+        trait: Trait.Provider,
+        cause: TraitCause,
+        showMessage: Boolean,
+        dedupe: Boolean,
+        giveAuxiliaryTraits: Boolean,
+        doEvent: Boolean
+    ): Trait {
+        val trait = trait(
+            UUID.randomUUID(),
+            mutableSetOf(),
+            MutableDataContainer(),
+            this
+        )
+
         if (!trait.canBeGivenTo(this, cause)) {
-            session.plugin.slF4JLogger.warn("Trait ${trait.settings.key} could not be given to ${this.name}")
-            return
+            Log.logger.warn("Trait ${trait.settings.key} could not be given to ${this.name}")
+            return trait
         }
 
-        val changeOccurred = traits.add(trait)
-
-        val oldCause = traitCauses[trait]
-        if (cause is Trait.TraitCause.CausedByTraits && oldCause is Trait.TraitCause.CausedByTraits) {
-            oldCause.traits.addAll(cause.traits)
-        } else {
-            traitCauses[trait] = cause
+        if (dedupe) {
+            val bucket = traitBuckets.getOrElse(trait.settings.key) { emptyMap() }
+            if (bucket.isNotEmpty()) {
+                return bucket.entries.first().value
+            }
         }
 
-        if (!changeOccurred) {
-            return
+        val traitId = trait.uniqueId
+
+        val alreadyHadTrait = trait.uniqueId in traits
+
+        traits[traitId] = trait
+        sortedTraits.add(trait)
+        traitBuckets.getOrPut(trait.settings.key) { mutableMapOf() }[trait.uniqueId] = trait
+
+        val causes = trait.causes
+        causes.add(cause)
+
+        if (alreadyHadTrait) {
+            return trait
         }
 
-        if (showMessage && trait.isVisible(this, cause)) {
+        if (showMessage && trait.settings.isVisible) {
             whenOnline { player ->
                 InfoPresenter.showTraitAdded(player.entity, trait)
             }
         }
 
-        trait.onTraitGiven(
-            TraitEvent.GivenEvent(
-                session = session,
-                player = this
+        if (doEvent) {
+            trait.onTraitGiven(
+                TraitEvent.GivenEvent(
+                    session = session,
+                    player = this
+                )
             )
-        )
+        }
 
-        for (auxiliaryTraitProvider in trait.getAuxiliaryTraits()) {
-            giveTrait(auxiliaryTraitProvider(this), Trait.TraitCause.CausedByTraits(mutableListOf(trait)))
+        if (giveAuxiliaryTraits) {
+            for (auxiliaryTraitProvider in trait.getAuxiliaryTraits()) {
+                giveTrait(auxiliaryTraitProvider, TraitCause.CausedByTrait(trait.uniqueId), doEvent = doEvent)
+            }
+        }
+
+        return trait
+    }
+
+
+
+    override fun removeTraitCause(id: UUID, cause: TraitCause, showMessage: Boolean) {
+        if (id !in traits) {
+            return
+        }
+
+        val trait = traits[id]!!
+
+        val causes = trait.causes
+        causes.remove(cause)
+
+        if (causes.isEmpty()) {
+            removeTrait(trait, showMessage)
         }
     }
 
-    override fun removeTrait(trait: Trait, cause: Trait.TraitCause?, showMessage: Boolean) {
-        val oldCause = traitCauses[trait]
-        if (oldCause != null && oldCause is Trait.TraitCause.CausedByTraits && cause is Trait.TraitCause.CausedByTraits) {
-            // remove the supplied traits from the old traits
-            oldCause.traits.removeAll(cause.traits)
+    override fun removeTraitCause(trait: Trait, cause: TraitCause, showMessage: Boolean) {
+        this.removeTraitCause(trait.uniqueId, cause, showMessage)
+    }
 
-            // if its not empty, dont remove it yet
-            if (oldCause.traits.isNotEmpty()) {
-                return
-            }
-        } else if (oldCause != cause) {
-            // mismatch, dont do anything
+    override fun removeTraitCause(key: Key, cause: TraitCause, showMessage: Boolean) {
+        val bucket = traitBuckets[key] ?: return
+        for (id in bucket.keys.toList()) {
+            this.removeTraitCause(id, cause, showMessage)
+        }
+    }
+
+    override fun removeTrait(id: UUID, showMessage: Boolean) {
+        if (id !in traits) {
             return
         }
 
-        val changeOccurred = traits.remove(trait)
+        val trait = traits.remove(id)!!
+        sortedTraits.remove(trait)
+        traitBuckets[trait.settings.key]?.remove(id)
 
-        if (changeOccurred) {
-            return
-        }
-
-        if (showMessage && oldCause != null && trait.isVisible(this, oldCause)) {
+        if (showMessage && trait.settings.isVisible) {
             whenOnline { player ->
                 InfoPresenter.showTraitRemoved(player.entity, trait)
             }
@@ -190,55 +396,84 @@ private class SessionPlayerImpl(
         )
 
         whenOnline { player ->
-            player.entity.inventory.removeAll { it?.traitItem == trait.settings.key }
+            for ((i, item) in player.entity.inventory.withIndex()) {
+                if (item?.traitItem == trait.settings.key) {
+                    player.entity.inventory.setItem(i, null)
+                }
+            }
         }
 
-        for ((trait, cause) in traits().toList()) {
-            removeTrait(trait, Trait.TraitCause.CausedByTraits(mutableListOf(trait)), showMessage)
-        }
-    }
-
-    override fun removeTrait(key: Key, cause: Trait.TraitCause?, showMessage: Boolean) {
-        for (trait in traits.filter { it.settings.key == key }) {
-            removeTrait(trait, cause, showMessage)
+        for (traitToRemove in traits.values.toList()) {
+            removeTraitCause(traitToRemove, TraitCause.CausedByTrait(trait.uniqueId), showMessage)
         }
     }
 
-    override fun giveRoleTraits(override: Boolean) {
+
+    override fun removeTrait(trait: Trait, showMessage: Boolean) {
+        this.removeTrait(trait.uniqueId, showMessage)
+    }
+
+
+    override fun removeTrait(key: Key, showMessage: Boolean) {
+        val bucket = traitBuckets[key] ?: return
+        for (id in bucket.keys.toList()) {
+            this.removeTrait(id, showMessage)
+        }
+    }
+
+    override fun giveRoleTraits(doEvents: Boolean) {
         // TODO: move into Session if possible
 
-        for ((trait, cause) in traits().filterTo(mutableListOf()) { (trait, cause) -> cause is Trait.TraitCause.CausedByRole }) {
-            cause as Trait.TraitCause.CausedByRole
-            removeTrait(trait)
+        for (trait in traits.values.toList()) {
+            removeTraitCause(trait, TraitCause.CausedByRole, showMessage = false)
         }
 
-        for (traitProvider in role.getDefaultTraits()) {
-            giveTrait(traitProvider(this), Trait.TraitCause.CausedByRole(role))
+//        for ((trait, cause) in traits().filterTo(mutableListOf()) { (trait, causes) -> causes is TraitCause.CausedByRole }) {
+//            cause as TraitCause.CausedByRole
+//            removeTrait(trait)
+//        }
+
+        for (traitProvider: Trait.Provider in role.getDefaultTraits()) {
+            giveTrait(traitProvider, TraitCause.CausedByRole, doEvent = doEvents)
         }
     }
 
-    override fun changeRole(role: Role) {
+    override fun changeRole(
+        role: Role.Provider,
+        showMessage: Boolean,
+        giveRoleTraits: Boolean,
+        doEvents: Boolean
+    ): Role {
+        val role = role(MutableDataContainer(), this)
+
         if (role == this.role) {
-            return
+            return role
         }
 
-        whenOnline { player ->
-            InfoPresenter.showRoleChanged(player.entity, role)
+        if (showMessage) {
+            whenOnline { player ->
+                InfoPresenter.showRoleChanged(player.entity, role)
+            }
         }
         this.role = role
-        giveRoleTraits()
+
+        if (giveRoleTraits) {
+            giveRoleTraits(doEvents = doEvents)
+        }
+
+        return role
     }
 
     override fun setAppearance(sessionPlayer: SessionPlayer): Int {
         return this.setAppearance(sessionPlayer.getAppearance())
     }
 
-    override fun setAppearance(skin: PlayerProfile?, name: String?, appearAs: SessionPlayer?): Int {
+    override fun setAppearance(skin: Skin?, name: String?, uuid: UUID?): Int {
         val appearance = getAppearance()
         return this.setAppearance(Appearance(
             skin ?: appearance.skin,
             name ?: appearance.name,
-            appearAs ?: appearance.appearAs
+            uuid ?: appearance.uuid
         ))
     }
 
@@ -248,6 +483,11 @@ private class SessionPlayerImpl(
         updateAppearance()
 
         return appearances.lastIndex
+    }
+
+    override fun setAppearances(appearance: Iterable<Appearance?>) {
+        appearances.clear()
+        appearances.addAll(appearance)
     }
 
     override fun removeAppearance(appearance: Int) {
@@ -273,7 +513,7 @@ private class SessionPlayerImpl(
         return Appearance(
             skin = session.plugin.skinChanger.getDefaultSkin(this.uniqueId),
             name = name,
-            appearAs = this
+            uuid = this.uniqueId
         )
     }
     override fun getAppearance(): Appearance {
@@ -306,8 +546,6 @@ private class SessionPlayerImpl(
         }
     }
 
-    val queuedActionsWhenOnline: MutableList<(sessionPlayer: OnlineSessionPlayer) -> Unit> = mutableListOf()
-
     override fun ifOnline(action: (sessionPlayer: OnlineSessionPlayer) -> Unit) {
         val onlineSessionPlayer = onlineSessionPlayer
 
@@ -324,14 +562,21 @@ private class SessionPlayerImpl(
             return
         }
 
-        queuedActionsWhenOnline.add(action)
+        queuedActions.add(object : WhenOnlineAction {
+            override val overrideKey: Key?
+                get() = null
+
+            override operator fun invoke(onlinePlayer: OnlineSessionPlayer) {
+                action(onlinePlayer)
+            }
+        })
     }
 
     override fun notifyOnline() {
         val onlineSessionPlayer = onlineSessionPlayer ?: return
 
-        for (action in queuedActionsWhenOnline) {
-            action(onlineSessionPlayer)
+        for (action in queuedActions) {
+            action?.invoke(onlineSessionPlayer)
         }
     }
 
@@ -348,39 +593,87 @@ private class SessionPlayerImpl(
     }
 }
 
+
 interface OnlineSessionPlayer : SessionPlayer {
+    /**
+     * This field is only safely accessible in the same tick that the [OnlineSessionPlayer] is grabbed.
+     * If this class outlives that tick, please use [ifOnline] or [whenOnline] again.
+     */
     override val entity: Player
+}
+
+interface WhenOnlineAction {
+    val overrideKey: Key?
+
+    fun invoke(onlinePlayer: OnlineSessionPlayer)
+
+    data class SetGameMode(val gameMode: GameMode) : WhenOnlineAction {
+        override val overrideKey: Key
+            get() = key("set_gamemode")
+
+        override operator fun invoke(onlinePlayer: OnlineSessionPlayer) {
+            onlinePlayer.entity.gameMode = gameMode
+        }
+    }
+
 }
 
 private class OnlineSessionPlayerImpl(val sessionPlayer: SessionPlayer, val player: WeakReference<Player>) : OnlineSessionPlayer, SessionPlayer by sessionPlayer {
     override val entity: Player
         get() = player.get() ?: error("Online session player exceeded the lifetime of the underlying player")
+}
 
-    override fun ifOnline(action: (sessionPlayer: OnlineSessionPlayer) -> Unit) {
-        action(this)
+data class Appearance(val skin: Skin, val name: String, val uuid: UUID) {
+    object DataType : PersistentDataType<PersistentDataContainer, Appearance> {
+        val SKIN_KEY = PersistentDataKey.of(key("skin"), Skin.DataType)
+        val NAME_KEY = PersistentDataKey.of(key("name"), PersistentDataType.STRING)
+        val UUID_KEY = PersistentDataKey.of(key("uuid"), UUIDDataType)
+
+        override fun getPrimitiveType() = PersistentDataContainer::class.java
+        override fun getComplexType() = Appearance::class.java
+
+        override fun toPrimitive(
+            complex: Appearance,
+            context: PersistentDataAdapterContext
+        ): PersistentDataContainer {
+            val container = context.newPersistentDataContainer()
+
+            container.set(SKIN_KEY, complex.skin)
+            container.set(NAME_KEY, complex.name)
+            container.set(UUID_KEY, complex.uuid)
+
+            return container
+        }
+
+        override fun fromPrimitive(
+            primitive: PersistentDataContainer,
+            context: PersistentDataAdapterContext
+        ): Appearance {
+            return Appearance(
+                primitive.get(SKIN_KEY)!!,
+                primitive.get(NAME_KEY)!!,
+                primitive.get(UUID_KEY)!!,
+            )
+        }
     }
-
-    override fun whenOnline(action: (OnlineSessionPlayer) -> Unit) {
-        action(this)
-    }
 }
 
-data class Appearance(val skin: PlayerProfile, val name: String, val appearAs: SessionPlayer) {
-    val uniqueId: UUID
-        get() = appearAs.uniqueId
+fun SessionPlayer.getVisiblePrimaryTrait(): Trait? {
+    return this.traitsByPrecedence().find { trait -> trait.settings.isVisible && trait.causes.any { it is TraitCause.Primary } }
 }
 
-fun SessionPlayer.getPrimaryTrait(): Trait? {
-    return this.traits().find { (trait, cause) -> cause is Trait.TraitCause.Primary }?.first
-}
-
-fun SessionPlayer.canVote(): Boolean {
-    return this.traits().all { (trait, cause) -> trait.canVote(this) }
-}
+val SessionPlayer.canVote: Boolean
+    get() = this.traitsByPrecedence().all { trait -> trait.canVote(this) }
 
 fun SessionPlayer.getVisibleName(): String {
     return this.getAppearance().name
 }
+
+val SessionPlayer.canBeVoted: Boolean
+    get() = traitsByPrecedence().all { trait -> trait.canBeVoted(this) }
+
+val SessionPlayer.canWin: Boolean
+    get() = traitsByPrecedence().filter { trait -> this.isAlive || trait.settings.canWinWhileDead }.none { trait -> trait.getWinCondition(this).isUnable }
 
 val SessionPlayer.isOnline: Boolean
     get() = this.entity != null

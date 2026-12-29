@@ -10,9 +10,11 @@ class ItemDsl(
     var width: Int? = null,
     var height: Int? = null,
     var showDecorations: Boolean? = null,
-    var showTooltip: Boolean? = null,
-    internal var description: PlainMessageDialogBody? = null,
+    var showTooltip: Boolean? = null
 ) {
+    var description: PlainMessageDialogBody? = null
+        private set
+
     fun description(text: Component?, width: Int? = null) {
         description = if (text == null) {
             null

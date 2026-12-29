@@ -4,8 +4,11 @@ import com.mojang.brigadier.Command
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
+import io.github.metrolung.traitorgame.component
+import io.github.metrolung.traitorgame.dialog.DialogHelper
 import io.papermc.paper.command.brigadier.CommandSourceStack
 import io.papermc.paper.command.brigadier.Commands
+import net.kyori.adventure.audience.Audience
 
 object InfoCommand {
     val info: Map<String, String> = mapOf(
@@ -16,15 +19,14 @@ object InfoCommand {
         """.trimIndent(),
 
         "corpse" to """
-            When a player dies, they will drop dead into a corpse.
+            When a player dies, a corpse will fall in their place.
             It is not recommended that you touch the corpse, as you will contaminate it.
         """.trimIndent(),
 
         "survivor" to """
             This role is pretty basic.
             You're just trying to beat the dragon.
-            You can also win by voting to end the game, but that is risky.
-            If any traitors are alive when you vote to end the game, you will lose.
+            You can also vote to end the game if you're certain no traitors remain.
         """.trimIndent(),
 
         "traitor" to """
@@ -79,12 +81,12 @@ object InfoCommand {
             An inconclusive result means its possible the corpse swab got the wrong DNA, or the player never touched the corpse.
         """.trimIndent(),
 
-        "notebook" to """
-            Shift right click the notebook to open it.
-            Right click the notebook to log information about your surroundings.
-            Right click a corpse with the notebook to get information about its death.
-            The notebook will automatically log meeting results.
-        """.trimIndent(),
+//        "notebook" to """
+//            Shift right click the notebook to open it.
+//            Right click the notebook to log information about your surroundings.
+//            Right click a corpse with the notebook to get information about its death.
+//            The notebook will automatically log meeting results.
+//        """.trimIndent(),
 
         "traits" to """
             Traits are special abilities or special behaviors given to a player.
@@ -123,9 +125,18 @@ object InfoCommand {
         val info = info[infoType]
 
         if (info != null) {
-            ctx.source.executor?.sendPlainMessage("")
-            ctx.source.executor?.sendRichMessage(info)
-            ctx.source.executor?.sendPlainMessage("")
+            val executor = ctx.source.executor
+
+            if (executor is Audience) {
+                val dialog = DialogHelper.new("Info Panel".component) {
+                    body {
+                        for (info in info.split("\n")) {
+                            text(info.component)
+                        }
+                    }
+                }
+                dialog.show(executor)
+            }
         } else {
             ctx.source.sender.sendMessage("No matching info type")
         }

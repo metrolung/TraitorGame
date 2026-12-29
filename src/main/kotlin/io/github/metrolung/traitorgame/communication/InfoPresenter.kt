@@ -2,29 +2,30 @@ package io.github.metrolung.traitorgame.communication
 
 import io.github.metrolung.traitorgame.Colors
 import io.github.metrolung.traitorgame.GameResult
+import io.github.metrolung.traitorgame.NAMESPACE
 import io.github.metrolung.traitorgame.OnlineSessionPlayer
-import io.github.metrolung.traitorgame.RoleRegistry
+import io.github.metrolung.traitorgame.Registries
 import io.github.metrolung.traitorgame.SessionPlayer
-import io.github.metrolung.traitorgame.TraitRegistry
 import io.github.metrolung.traitorgame.TraitorGamePlugin
 import io.github.metrolung.traitorgame.colored
 import io.github.metrolung.traitorgame.component
-import io.github.metrolung.traitorgame.dialog.DialogManager
+import io.github.metrolung.traitorgame.dialog.DialogHelper
 import io.github.metrolung.traitorgame.dialog.dsl.BodyDsl
 import io.github.metrolung.traitorgame.getImperfectComponentWidth
-import io.github.metrolung.traitorgame.getPrimaryTrait
+import io.github.metrolung.traitorgame.getVisiblePrimaryTrait
+import io.github.metrolung.traitorgame.onClick
 import io.github.metrolung.traitorgame.role.Role
 import io.github.metrolung.traitorgame.role.roles.Survivor
 import io.github.metrolung.traitorgame.sendTitle
 import io.github.metrolung.traitorgame.textColor
 import io.github.metrolung.traitorgame.trait.Trait
+import io.github.metrolung.traitorgame.trait.TraitCause
 import net.kyori.adventure.audience.Audience
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.sound.Sound
 import net.kyori.adventure.sound.SoundStop
 import net.kyori.adventure.text.Component
-import net.kyori.adventure.text.event.ClickCallback
-import net.kyori.adventure.text.event.ClickEvent
+import net.kyori.adventure.text.JoinConfiguration
 import net.kyori.adventure.text.event.HoverEvent
 import net.kyori.adventure.text.format.TextDecoration
 import org.bukkit.NamespacedKey
@@ -34,8 +35,9 @@ import org.bukkit.potion.PotionEffectType
 
 // i really need to make a better name for this
 object InfoPresenter {
-    private const val CROWN = "\uD83D\uDC51"
-    private const val SKULL = "☠"
+    fun flushChat(audience: Audience) {
+        audience.sendMessage("\n\n\n\n\n\n\n\n\n\n".component)
+    }
 
     fun playSuspense(player: Player) {
         player.sendTitle(
@@ -58,6 +60,10 @@ object InfoPresenter {
     fun playRolePresentation(sessionPlayer: OnlineSessionPlayer) {
         val player = sessionPlayer.entity
 
+        flushChat(player)
+
+        sessionPlayer.entity
+
         player.sendTitle(
             getRoleOrPrimaryTraitTitle(sessionPlayer).decorate(TextDecoration.BOLD),
             Component.text("Shh!").decorate(TextDecoration.ITALIC).color(Colors.MID_GRAY.textColor),
@@ -79,40 +85,48 @@ object InfoPresenter {
 
         player.sendMessage(Component.text {
             it.append("You are: ".component.decorate(TextDecoration.BOLD))
-            it.append(getRoleAndAlignmentTitle(sessionPlayer.role))
+            it.append(getRoleAndAlignmentTitle(sessionPlayer.role.settings))
         })
 
         player.sendMessage(Component.text {
             it.append(sessionPlayer.role.settings.descriptionProvider().component)
         }.color(Colors.LIGHT_GRAY.textColor))
 
-        var hasShownTraits = false
         var hasRoleTrait = false
         var hasTraitTrait = false
-        for ((trait, cause) in sessionPlayer.traits()) {
-            if (!trait.isVisible(sessionPlayer, cause)) {
+
+        val traitTitles = mutableListOf<Component>()
+
+        // this could be written in a cleaner way
+        for (trait in sessionPlayer.traitsByPrecedence().sortedBy { it.causes.maxBy(TraitCause::orderTier)}) {
+            if (!trait.settings.isVisible) {
                 continue
             }
 
-            if (!hasShownTraits) {
-                hasShownTraits = true
-                player.sendMessage("\nTRAITS [?]".component.decorate(TextDecoration.BOLD).clickEvent(ClickEvent.runCommand("${TraitorGamePlugin.NAMESPACE}:info traits")))
+            val cause = trait.causes.maxBy(TraitCause::orderTier)
+
+            var title = getTraitTitle(trait.settings)
+
+            if (cause is TraitCause.CausedByRole) {
+                hasRoleTrait = true
+                title = title.append("*".colored(sessionPlayer.role.settings.roleColor))
+            }
+            if (cause is TraitCause.CausedByTrait) {
+                hasTraitTrait = true
+                title = title.append("**".colored(Colors.DARK_GRAY))
             }
 
+            traitTitles.add(title)
+        }
+
+        if (traitTitles.isNotEmpty()) {
             player.sendMessage(Component.text {
-                it.append(trait.settings.stylized)
-                if (cause is Trait.TraitCause.CausedByRole) {
-                    hasRoleTrait = true
-                    it.append("*".colored(sessionPlayer.role.settings.roleColor))
-                }
-                if (cause is Trait.TraitCause.CausedByTraits) {
-                    hasTraitTrait = true
-                    it.append("**".colored(Colors.DARK_GRAY))
-                }
-            }.append(Component.text {
-                it.append(" — ".component)
-                it.append(trait.settings.descriptionProvider().component)
-            }.color(Colors.LIGHT_GRAY.textColor)))
+                it.append("\nTRAITS [?]".component.decorate(TextDecoration.BOLD).onClick("${NAMESPACE}:info traits"))
+                it.append(Component.newline())
+                it.append(
+                    Component.join(JoinConfiguration.builder().separator(" - ".colored(Colors.MID_GRAY)), traitTitles)
+                )
+            })
         }
 
         player.sendMessage("")
@@ -130,33 +144,33 @@ object InfoPresenter {
         }
     }
 
-    private fun BodyDsl.roleCard(role: Role) {
-        item(role.settings.itemProvider.get()) {
+    private fun BodyDsl.roleCard(roleSettings: Role.Settings) {
+        item(roleSettings.itemProvider.get()) {
             showDecorations = false
             showTooltip = false
             width = 18
             height = 18
-            val text = getRoleAndAlignmentTitle(role)
+            val text = getRoleAndAlignmentTitle(roleSettings)
             description(text, getImperfectComponentWidth(text) + 9)
         }
     }
 
-    private fun BodyDsl.traitCard(trait: Trait) {
-        item(trait.settings.itemProvider.get()) {
+    private fun BodyDsl.traitCard(traitSettings: Trait.Settings) {
+        item(traitSettings.itemProvider.get()) {
             showDecorations = false
             showTooltip = false
             width = 18
             height = 18
-            val text = getTraitTitle(trait)
+            val text = getTraitTitle(traitSettings)
             description(text, getImperfectComponentWidth(text) + 9)
         }
     }
 
     fun showAllRoles(audience: Audience) {
-        val dialog = DialogManager.new("Role List".component) {
+        val dialog = DialogHelper.new("Role List".component) {
             body {
-                for ((_, a) in RoleRegistry.iterator()) {
-                    roleCard(a.value.provider())
+                for ((_, a) in Registries.roleRegistry.registered.iterator()) {
+                    roleCard(a.value)
                 }
             }
         }
@@ -165,10 +179,10 @@ object InfoPresenter {
     }
 
     fun showAllTraits(audience: Audience) {
-        val dialog = DialogManager.new("Trait List".component) {
+        val dialog = DialogHelper.new("Trait List".component) {
             body {
-                for ((_, a) in TraitRegistry.iterator()) {
-                    traitCard(a.value.provider())
+                for ((_, a) in Registries.traitRegistry.registered.iterator()) {
+                    traitCard(a.value)
                 }
             }
         }
@@ -177,36 +191,79 @@ object InfoPresenter {
     }
 
     fun showPlayerSummary(audience: Audience, player: SessionPlayer) {
-        val dialog = DialogManager.new("Player Summary".component) {
+        val dialog = DialogHelper.new("Player Summary".component) {
             body {
-                line(player.name.component.decorate(TextDecoration.BOLD))
-                roleCard(player.role)
+                text(getPlayerTitle(player).decorate(TextDecoration.BOLD))
+
+                text(Component.text {
+                    it.append("Role:".component)
+                    it.append(Component.newline())
+                    it.append(getRoleAndAlignmentTitle(player.role.settings))
+                })
+
+                text(Component.text {
+                    it.append("Traits:".component)
+                    it.append(Component.newline())
+
+                    it.append(Component.join(
+                        JoinConfiguration.newlines(),
+                        player.traitsByPrecedence().map { trait -> getTraitTitle(trait.settings) }.asIterable()
+                    ))
+                })
             }
         }
 
         dialog.show(audience, player.uniqueId)
     }
 
-    fun showRoleSummary(audience: Audience, role: Role) {
-        val dialog = DialogManager.new("Role Summary".component) {
+    fun showGameSummary(audience: Audience, gameResult: GameResult) {
+        val dialog = DialogHelper.new("Game Summary".component) {
             body {
-                roleCard(role)
-                line(role.settings.descriptionProvider().component)
+                text(Component.text {
+                    it.append("Winners:".colored(Colors.VERY_YELLOW))
+                    it.append(Component.newline())
+                    it.append(
+                        Component.join(
+                        JoinConfiguration.newlines(),
+                        gameResult.winners.map { player -> getPlayerTitle(player) }
+                    ))
+                })
+                text(Component.text {
+                    it.append("Losers:".colored(Colors.MID_GRAY))
+                    it.append(Component.newline())
+
+                    it.append(Component.join(
+                        JoinConfiguration.newlines(),
+                        gameResult.losers.map { player -> getPlayerTitle(player)
+                            .color(Colors.MID_GRAY.textColor)
+                            .decorate(TextDecoration.ITALIC) }
+                    ))
+                })
             }
         }
-
-        dialog.show(audience, role)
+        dialog.show(audience, gameResult)
     }
 
-    fun showTraitSummary(audience: Audience, trait: Trait) {
-        val dialog = DialogManager.new("Trait Summary".component) {
+    fun showRoleSummary(audience: Audience, roleSettings: Role.Settings) {
+        val dialog = DialogHelper.new("Role Summary".component) {
             body {
-                traitCard(trait)
-                line(trait.settings.descriptionProvider().component)
+                roleCard(roleSettings)
+                text(roleSettings.descriptionProvider().component)
             }
         }
 
-        dialog.show(audience, trait)
+        dialog.show(audience, roleSettings)
+    }
+
+    fun showTraitSummary(audience: Audience, traitSettings: Trait.Settings) {
+        val dialog = DialogHelper.new("Trait Summary".component) {
+            body {
+                traitCard(traitSettings)
+                text(traitSettings.descriptionProvider().component)
+            }
+        }
+
+        dialog.show(audience, traitSettings)
     }
 
 
@@ -217,100 +274,105 @@ object InfoPresenter {
 
         if (player.role is Survivor) {
             // Showing a player is a survivor is kinda boring. Show their primary trait instead.
-            player.getPrimaryTrait()?.let { primaryTrait ->
+            player.getVisiblePrimaryTrait()?.let { primaryTrait ->
                 component = primaryTrait.settings.stylized
             }
         }
 
-        return component.clickEvent(ClickEvent.callback({ audience ->
+        return component.onClick { audience ->
             showPlayerSummary(audience, player)
-        }, ClickCallback.Options.builder().uses(ClickCallback.UNLIMITED_USES).build()))
+        }
     }
 
-    fun getRoleAndAlignmentTitle(role: Role): Component {
+    fun getRoleAndAlignmentTitle(roleSettings: Role.Settings): Component {
         return Component.text {
-            it.append(role.settings.stylized.hoverEvent(HoverEvent.showText("This is your role".component)))
+            it.append(roleSettings.stylized.hoverEvent(HoverEvent.showText("This is your role".component)))
             it.append(Component.space())
             it.append(Component.text { innerIt ->
                 innerIt.append("[".component)
-                innerIt.append(role.settings.alignment.stylized)
+                innerIt.append(roleSettings.alignment.stylized)
                 innerIt.append("]".component)
             }.hoverEvent(HoverEvent.showText("This is your alignment".component)))
-        }.clickEvent(ClickEvent.callback({ audience ->
-            showRoleSummary(audience, role)
-        }, ClickCallback.Options.builder().uses(ClickCallback.UNLIMITED_USES).build()))
-    }
-
-    fun getTraitTitle(trait: Trait): Component {
-        return trait.settings.stylized.clickEvent(ClickEvent.callback({ audience ->
-            showTraitSummary(audience, trait)
-        }, ClickCallback.Options.builder().uses(ClickCallback.UNLIMITED_USES).build()))
-    }
-
-
-
-    private fun getPlayerText(sessionPlayer: SessionPlayer, isAlive: Boolean, isWinner: Boolean): Component {
-        val symbol: String
-        val color: Int
-        if (isWinner && isAlive) {
-            color = Colors.VERY_YELLOW
-            symbol = CROWN
-        } else if (isWinner) {
-            color = Colors.ORANGE
-            symbol = CROWN + SKULL
-        } else if (isAlive) {
-            color = Colors.LIGHT_GRAY
-            symbol = ""
-        } else {
-            color = Colors.DARK_GRAY
-            symbol = SKULL
+        }.onClick { audience ->
+            showRoleSummary(audience, roleSettings)
         }
+    }
 
-        val primaryTrait = sessionPlayer.getPrimaryTrait()
-
+    fun getPlayerTitle(player: SessionPlayer): Component {
         return Component.text {
-            it.append(("$symbol ${sessionPlayer.name}").colored(color))
+            it.append(player.name.component)
             it.append(" ... ".colored(Colors.LIGHT_GRAY))
-            it.append(getRoleOrPrimaryTraitTitle(sessionPlayer))
-            if (primaryTrait != null) {
-                it.append("\n - ".colored(Colors.LIGHT_GRAY))
-                it.append(primaryTrait.settings.stylized)
-            }
-        }
+            it.append(getRoleOrPrimaryTraitTitle(player))
+        }.onClick { audience -> showPlayerSummary(audience, player) }
     }
+
+    fun getTraitTitle(traitSettings: Trait.Settings): Component {
+        return traitSettings.stylized
+            .onClick { audience ->
+                showTraitSummary(audience, traitSettings)
+            }
+            .hoverEvent(HoverEvent.showText(traitSettings.descriptionProvider().component))
+    }
+
+
+
+//    private fun getPlayerText(sessionPlayer: SessionPlayer): Component {
+//        val symbol: String
+//        val color: Int
+//
+//        if () {
+//            color = Colors.VERY_YELLOW
+//            symbol = CROWN
+//        } else {
+//            color = Colors.LIGHT_GRAY
+//            symbol = ""
+//        }
+//
+//        val primaryTrait = sessionPlayer.getPrimaryTrait()
+//
+//        return Component.text {
+//            it.append(("$symbol ${sessionPlayer.name}").colored(color))
+//            it.append(" ... ".colored(Colors.LIGHT_GRAY))
+//            it.append(getRoleOrPrimaryTraitTitle(sessionPlayer))
+//            if (primaryTrait != null) {
+//                it.append("\n - ".colored(Colors.LIGHT_GRAY))
+//                it.append(primaryTrait.settings.stylized)
+//            }
+//        }
+//    }
 
     fun showEndGameMessage(audience: Audience, gameResult: GameResult) {
-        val aliveWinners = gameResult.winners.filter { it.isAlive }
-        val deadWinners = gameResult.winners.filter { !it.isAlive }
-
-        val aliveLosers = gameResult.losers.filter { it.isAlive }
-        val deadLosers = gameResult.losers.filter { !it.isAlive }
+        flushChat(audience)
 
         val component = Component.text {
             it.append(Component.newline())
-            it.append(gameResult.reason.stylized)
+            it.append(gameResult.reason.stylized.decorate(TextDecoration.BOLD))
 
-            for (player in aliveWinners) {
-                it.append(Component.newline())
-                it.append(getPlayerText(player, isAlive = true, isWinner = true))
-            }
+            it.append(Component.newline())
+            it.append(Component.newline())
 
-            for (player in deadWinners) {
-                it.append(Component.newline())
-                it.append(getPlayerText(player, isAlive = false, isWinner = true))
-            }
+            it.append(Component.join(
+                JoinConfiguration.newlines(),
+                gameResult.winners.map { player -> getPlayerTitle(player) }
+            ))
+
+//            it.append(Component.newline())
+//            it.append(Component.newline())
+//            it.append("Losers:".colored(Colors.MID_GRAY))
+//            it.append(Component.newline())
+//
+//            it.append(Component.join(
+//                JoinConfiguration.newlines(),
+//                gameResult.losers.map { player -> getPlayerTitle(player)
+//                    .color(Colors.MID_GRAY.textColor)
+//                    .decorate(TextDecoration.ITALIC) }
+//            ))
 
             it.append(Component.newline())
 
-            for (player in aliveLosers) {
-                it.append(Component.newline())
-                it.append(getPlayerText(player, isAlive = true, isWinner = false))
-            }
+            it.append(Component.newline())
 
-            for (player in deadLosers) {
-                it.append(Component.newline())
-                it.append(getPlayerText(player, isAlive = false, isWinner = false))
-            }
+            it.append("[ Show Summary ]".colored(Colors.VERY_YELLOW).onClick { audience -> showGameSummary(audience, gameResult) })
 
             it.append(Component.newline())
         }
@@ -319,14 +381,14 @@ object InfoPresenter {
     }
 
     fun showTraitAdded(audience: Audience, trait: Trait) {
-        audience.sendMessage("You have gained trait ".component.append(trait.settings.stylized))
+        audience.sendMessage("You have gained trait ".component.append(getTraitTitle(trait.settings)))
     }
 
     fun showTraitRemoved(audience: Audience, trait: Trait) {
-        audience.sendMessage("You have lost trait ".component.append(trait.settings.stylized))
+        audience.sendMessage("You have lost trait ".component.append(getTraitTitle(trait.settings)))
     }
 
     fun showRoleChanged(audience: Audience, role: Role) {
-        audience.sendMessage("Your role has become ".component.append(role.settings.stylized))
+        audience.sendMessage("Your role has become ".component.append(getRoleAndAlignmentTitle(role.settings)))
     }
 }

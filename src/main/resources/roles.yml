@@ -1,4 +1,8 @@
 
+incognito:
+  amount: 0
+  chance: 100%
+
 jester:
   amount: 0
   chance: 100%
@@ -7,14 +11,10 @@ mogul:
   amount: 0
   chance: 100%
 
-parasite:
-  amount: 1
-  chance: 100%
-
-shapeshifter:
-  amount: 1
-  chance: 100%
-
 necromancer:
-  amount: 1
+  amount: 0
+  chance: 100%
+
+parasite:
+  amount: 0
   chance: 100%

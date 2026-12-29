@@ -23,11 +23,13 @@ dependencies {
     compileOnly("org.geysermc.floodgate:api:2.2.5-SNAPSHOT")
     compileOnly("com.github.retrooper:packetevents-spigot:2.15.0")
     compileOnly("com.github.koca2000:NoteBlockAPI:1.7.0")
+    compileOnly("dev.jorel:commandapi-paper-core:12.1.0")
 
     implementation("xyz.xenondevs.invui:invui:2.5.2")
     implementation("xyz.xenondevs.invui:invui-kotlin:2.5.2")
 
     implementation("com.uchuhimo:kotlinx-bimap:1.2")
+    implementation("dev.jorel:commandapi-kotlin-paper:12.1.0")
 
     paperweight.paperDevBundle("26.3.build.+")
 }
@@ -40,6 +42,7 @@ tasks {
     runServer {
         downloadPlugins {
             modrinth("PacketEvents", "2.15.0+spigot")
+            modrinth("commandapi", "12.1.0")
         }
         // Configure the Minecraft version for our task.
         // This is the only required configuration besides applying the plugin.

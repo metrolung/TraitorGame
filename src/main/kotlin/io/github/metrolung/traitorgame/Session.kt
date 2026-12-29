@@ -2,7 +2,6 @@ package io.github.metrolung.traitorgame
 
 import com.destroystokyo.paper.event.player.PlayerPostRespawnEvent
 import com.destroystokyo.paper.event.server.ServerTickEndEvent
-import com.github.retrooper.packetevents.event.PacketEvent
 import com.github.retrooper.packetevents.event.PacketListener
 import com.github.retrooper.packetevents.event.PacketListenerCommon
 import com.github.retrooper.packetevents.event.PacketReceiveEvent
@@ -10,12 +9,8 @@ import com.github.retrooper.packetevents.event.PacketSendEvent
 import com.github.retrooper.packetevents.protocol.packettype.PacketType
 import com.github.retrooper.packetevents.protocol.player.DiggingAction
 import com.github.retrooper.packetevents.protocol.player.Equipment
-import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEntityAction
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityEquipment
-import com.uchuhimo.collections.BiMap
-import com.uchuhimo.collections.MutableBiMap
-import com.uchuhimo.collections.mutableBiMapOf
 import io.github.metrolung.traitorgame.Entities.interactionPassthrough
 import io.github.metrolung.traitorgame.Entities.noHopperPickup
 import io.github.metrolung.traitorgame.Entities.noMerge
@@ -26,19 +21,30 @@ import io.github.metrolung.traitorgame.ItemStacks.isEphemeral
 import io.github.metrolung.traitorgame.achievements.Achievement
 import io.github.metrolung.traitorgame.achievements.TheFinalStage
 import io.github.metrolung.traitorgame.communication.InfoPresenter
-import io.github.metrolung.traitorgame.communication.waypoints.LocationProvider
+import io.github.metrolung.traitorgame.communication.actionbar.ActionBarManager
+import io.github.metrolung.traitorgame.communication.actionbar.Section
+import io.github.metrolung.traitorgame.communication.waypoints.Tracker
+import io.github.metrolung.traitorgame.communication.waypoints.WaypointManager
+import io.github.metrolung.traitorgame.data.KeyDataType
+import io.github.metrolung.traitorgame.data.ListDataType
+import io.github.metrolung.traitorgame.data.MutableDataContainer
+import io.github.metrolung.traitorgame.data.OptionalDataType
 import io.github.metrolung.traitorgame.role.Role
 import io.github.metrolung.traitorgame.role.roles.Survivor
-import io.github.metrolung.traitorgame.trait.Forensic
-import io.github.metrolung.traitorgame.trait.Ghost
-import io.github.metrolung.traitorgame.trait.LastChance
+import io.github.metrolung.traitorgame.trait.traits.Forensic
+import io.github.metrolung.traitorgame.trait.traits.Ghost
+import io.github.metrolung.traitorgame.trait.traits.LastChance
+import io.github.metrolung.traitorgame.trait.traits.Muted
 import io.github.metrolung.traitorgame.trait.Trait
+import io.github.metrolung.traitorgame.trait.TraitCause
 import io.github.metrolung.traitorgame.trait.event.TraitEvent
 import io.github.retrooper.packetevents.util.SpigotConversionUtil
-import io.papermc.paper.datacomponent.item.ResolvableProfile
+import io.papermc.paper.datacomponent.DataComponentTypes
 import io.papermc.paper.event.entity.EntityEquipmentChangedEvent
+import io.papermc.paper.event.inventory.PlayerBundleItemSelectEvent
 import io.papermc.paper.event.player.AsyncChatEvent
 import io.papermc.paper.event.player.PlayerItemFrameChangeEvent
+import io.papermc.paper.persistence.PersistentDataKey
 import net.kyori.adventure.sound.Sound
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.event.HoverEvent
@@ -71,6 +77,7 @@ import org.bukkit.event.inventory.InventoryAction
 import org.bukkit.event.inventory.InventoryClickEvent
 import org.bukkit.event.inventory.InventoryPickupItemEvent
 import org.bukkit.event.inventory.InventoryType
+import org.bukkit.event.inventory.PrepareItemCraftEvent
 import org.bukkit.event.player.PlayerAdvancementDoneEvent
 import org.bukkit.event.player.PlayerChangedWorldEvent
 import org.bukkit.event.player.PlayerDropItemEvent
@@ -80,6 +87,9 @@ import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.PlayerInventory
+import org.bukkit.persistence.PersistentDataAdapterContext
+import org.bukkit.persistence.PersistentDataContainer
+import org.bukkit.persistence.PersistentDataType
 import org.bukkit.util.BlockIterator
 import org.geysermc.event.subscribe.Subscribe
 import org.geysermc.floodgate.api.event.skin.SkinApplyEvent
@@ -87,11 +97,13 @@ import java.util.*
 import kotlin.collections.component1
 import kotlin.collections.mutableSetOf
 import kotlin.collections.set
+import kotlin.jvm.optionals.getOrNull
 import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
+import kotlin.properties.Delegates
 import kotlin.random.Random
 import kotlin.random.nextInt
 import kotlin.time.Clock
@@ -102,12 +114,19 @@ class Session(
     val plugin: TraitorGamePlugin,
     val manager: SessionManager,
     val settings: SessionSettings,
+    val data: MutableDataContainer,
+    isActive: Boolean = false,
+    availableTraits: Iterable<Trait.Settings?> = mutableListOf()
 ) : Listener, PacketListener {
     private val achievements: MutableSet<Achievement> = mutableSetOf()
 
-    private var active: Boolean = false
+    val actionBarManager = ActionBarManager(this)
+    val waypointManager = WaypointManager(this)
 
-    private val itemConcealedMessage = plugin.actionBarManager.newSection({ "Item concealed".component })
+    var isActive: Boolean = isActive
+        private set
+
+    private val itemConcealedMessage = actionBarManager.newSection(PersistentProvider.StaticMessage("Item concealed".component))
 
     var timeUntilNextMeeting: Int? = 0
         private set
@@ -119,54 +138,23 @@ class Session(
 
     var listenerCommon: PacketListenerCommon? = null
 
-    val data = TypedDataHolder()
+    val availableTraits: List<Trait.Settings?>
+        field: MutableList<Trait.Settings?> = availableTraits.toMutableList()
 
-    val traitsForTheTaking: List<Trait?>
-        field: MutableList<Trait?>
+    val players: Map<UUID, SessionPlayer>
+        field: MutableMap<UUID, SessionPlayer> = mutableMapOf() // players.associateByTo(mutableMapOf(), SessionPlayer::uniqueId)
 
-    var rolesPresented = false
-        private set
+    val corpses: Map<UUID, SessionCorpse>
+        field: MutableMap<UUID, SessionCorpse> = mutableMapOf()
 
-    val players: BiMap<UUID, SessionPlayer>
-        field: MutableBiMap<UUID, SessionPlayer>
 
-    val corpses: BiMap<UUID, SessionCorpse>
-        field: MutableBiMap<UUID, SessionCorpse>
 
-    init {
-        val roles = generateRolePool(
-            server.onlinePlayers.size,
-            settings.traitorCount,
-            settings.evilNeutralCount,
-            settings.passiveNeutralCount,
-        )
-
-        val primaryTraitsForTheTaking = generatePrimaryTraitPool(server.onlinePlayers.size)
-
-        val players = mutableBiMapOf<UUID, SessionPlayer>()
-        for ((idx, player) in server.onlinePlayers.withIndex()) {
-            val role = roles[idx]
-            val sessionPlayer = SessionPlayer(
-                uniqueId = player.uniqueId,
-                name = player.name,
-                role = role,
-                session = this,
-                tracker = plugin.waypointsManager.newTracker(LocationProvider.Entity(player.uniqueId)).apply {
-                    interval = settings.waypointUpdateIntervalTicks
-                }
-            )
-
-            players[player.uniqueId] = sessionPlayer
-        }
-
-        this.traitsForTheTaking = primaryTraitsForTheTaking
-        this.corpses = mutableBiMapOf()
-        this.players = players
-//        this.bellLabel = settings.bellLocation.getWorld()
-//            .createEntity(settings.bellLocation, TextDisplay::class.java)
-//        this.bellBlock = settings.bellLocation.getWorld()
-//            .createEntity(settings.bellLocation, BlockDisplay::class.java)
-    }
+//    init {
+////        this.bellLabel = settings.bellLocation.getWorld()
+////            .createEntity(settings.bellLocation, TextDisplay::class.java)
+////        this.bellBlock = settings.bellLocation.getWorld()
+////            .createEntity(settings.bellLocation, BlockDisplay::class.java)
+//    }
 
     fun deinit() {
         activeMeeting?.deinit()
@@ -175,14 +163,13 @@ class Session(
 //            listAll(player)
 //        }
 
-        forAllPlayers { sessionPlayer ->
-            plugin.waypointsManager.unwatchAllTrackers(sessionPlayer.uniqueId, true)
-            plugin.actionBarManager.unwatchAllSections(sessionPlayer.uniqueId, true)
-        }
+//        forAllPlayers { sessionPlayer ->
+//            waypointsManager.unwatchAllTrackers(sessionPlayer.uniqueId, true)
+//            actionBarManager.unwatchAllSections(sessionPlayer.uniqueId, true)
+//        }
 
-        for (corpse in corpses.values) {
-            corpse.mannequin.remove()
-            corpse.interaction.remove()
+        forAllPlayers { player ->
+            doTraitEvent(TraitEvent.DeinitEvent(this, player), Trait::onDeinit, true)
         }
     }
 
@@ -252,11 +239,13 @@ class Session(
             if (sessionPlayer.uniqueId == otherPlayer.uniqueId) {
                 return@forAllPlayers
             }
-            otherPlayer.tracker.watch(sessionPlayer.uniqueId)
+//            otherPlayer.tracker.watch(sessionPlayer.uniqueId)
             sessionPlayer.tracker.watch(otherPlayer.uniqueId)
         }
 
         sessionPlayer.entity.waypointStyle
+
+        sessionPlayer.tracker.color = Color.WHITE
 
         entity.resetStats()
         sessionPlayer.updateAppearance()
@@ -273,31 +262,54 @@ class Session(
     }
 
     private fun presentRole(sessionPlayer: SessionPlayer) {
-        sessionPlayer.giveTrait(LastChance(), Trait.TraitCause.AssignedToAll)
+        sessionPlayer.giveTrait(LastChance.SETTINGS.provider, TraitCause.AssignedToAll, false)
         sessionPlayer.giveRoleTraits()
 
-        val randomTrait = traitsForTheTaking.removeLastOrNull()
+        val randomTrait = availableTraits.removeLastOrNull()
         if (randomTrait != null) {
-            sessionPlayer.giveTrait(randomTrait, Trait.TraitCause.Primary)
+            sessionPlayer.giveTrait(randomTrait.provider, TraitCause.Primary, false)
         }
 
         sessionPlayer.whenOnline { sessionPlayer ->
+            println("sessionPlayer onlien")
             sessionPlayer.entity.inventory.heldItemSlot = 8
             InfoPresenter.playRolePresentation(sessionPlayer)
         }
     }
 
-    private fun presentRoles() {
-        rolesPresented = true
-        forAllPlayers(::presentRole)
-    }
-
     fun startSession() {
-        if (active) {
+        if (isActive) {
             return
         }
 
-        this.active = true
+        val roles = generateRolePool(
+            server.onlinePlayers.size,
+            settings.traitorCount,
+            settings.evilNeutralCount,
+            settings.passiveNeutralCount,
+        )
+        availableTraits.addAll(generatePrimaryTraitPool(server.onlinePlayers.size))
+
+        for ((idx, player) in server.onlinePlayers.withIndex()) {
+            val role = roles[idx]
+
+            addNewPlayer(
+                player = player,
+                role = role
+            )
+//            val sessionPlayer = SessionPlayer(
+//                uniqueId = player.uniqueId,
+//                name = player.name,
+//                roleProvider = role,
+//                session = this,
+//                tracker = plugin.waypointsManager.newTracker(LocationProvider.Entity(player.uniqueId)).apply {
+//                    interval = settings.waypointUpdateIntervalTicks
+//                }
+//            )
+//            players[player.uniqueId] = sessionPlayer
+        }
+
+        this.isActive = true
 
         timeUntilNextMeeting = settings.timeBetweenMeetingsTicks
 
@@ -309,18 +321,30 @@ class Session(
             }
         }
 
-        forAllPlayers { sessionPlayer ->
-            sessionPlayer.whenOnline { sessionPlayer ->
-                initPlayer(sessionPlayer)
-                InfoPresenter.playSuspense(sessionPlayer.entity)
-            }
-        }
+//        forAllPlayers { sessionPlayer ->
+//            sessionPlayer.whenOnline { sessionPlayer ->
+//                initPlayer(sessionPlayer)
+//                InfoPresenter.playSuspense(sessionPlayer.entity)
+//            }
+//        }
 
-        server.scheduler.runTaskLater(plugin, ::presentRoles, 60L)
     }
 
-    fun endSession(reason: EndGameReason? = null) {
-        manager.endSession(reason)
+    /**
+     * If none of the winners of [reason] are eligible to win, this will do nothing and return false.
+     * This should be used by neutral traits trying to end the game prematurely.
+     */
+    fun tryToEndSession(reason: EndGameReason, quick: Boolean = false): Boolean {
+        val defaultWinners = reason.determineDefaultWinners(this)
+        if (defaultWinners.count { it.canWin } == 0) {
+            return false
+        }
+        endSession(reason, quick)
+        return true
+    }
+
+    fun endSession(reason: EndGameReason? = null, quick: Boolean = false) {
+        manager.endSession(reason, quick)
     }
 
     fun endMeeting() {
@@ -347,11 +371,11 @@ class Session(
     }
 
     fun onSessionEnd(reason: EndGameReason, quick: Boolean = false) {
-        if (!this.active) {
+        if (!this.isActive) {
             return
         }
 
-        this.active = false
+        this.isActive = false
         endMeeting()
 
         val gameResult = determineGameResult(reason)
@@ -360,9 +384,48 @@ class Session(
         val fadeTicks = 120L
         val fixEnvironmentAfterTicks = 100L
         var currentFade = 0
+        
+        for (corpse in corpses.values) {
+            corpse.mannequin.remove()
+            corpse.interaction.remove()
+        }
 
         forAllPlayers { player ->
             doTraitEvent(TraitEvent.TakenEvent(this, player), Trait::onTraitTaken)
+        }
+
+        val endPart = {
+            InfoPresenter.showEndGameMessage(server, gameResult)
+
+            server.sendTitle(
+                gameResult.reason.stylized.decorate(TextDecoration.BOLD),
+                Component.text("GG").decorate(TextDecoration.BOLD).color(Colors.VERY_YELLOW.textColor),
+                fadeIn = 1.0,
+                stay = 2.0,
+                fadeOut = 1.0,
+            )
+
+            server.playSound(gameResult.reason.winSound)
+
+            forAllPlayers { player ->
+                val entity = player.entity ?: return@forAllPlayers
+
+                if (entity.gameMode == GameMode.SPECTATOR)
+                    entity.gameMode = GameMode.SURVIVAL
+            }
+
+            if (!quick) {
+                server.scheduler.runTaskLater(plugin, { ->
+                    forAllPlayers { player ->
+                        player.entity?.resetSpecificStats(resetEnvironment = true)
+                    }
+                }, fixEnvironmentAfterTicks)
+            }
+        }
+
+        if (quick) {
+            endPart()
+            return
         }
 
         server.scheduler.runTaskLater(plugin, { ->
@@ -460,37 +523,14 @@ class Session(
             server.scheduler.runTaskLater(plugin, { ->
                 fadeTask.cancel()
 
-                InfoPresenter.showEndGameMessage(server, gameResult)
-
-                server.sendTitle(
-                    gameResult.reason.stylized,
-                    Component.text("GG").decorate(TextDecoration.BOLD).color(Colors.VERY_YELLOW.textColor),
-                    fadeIn = 1.0,
-                    stay = 2.0,
-                    fadeOut = 1.0,
-                )
-
-                server.playSound(gameResult.reason.winSound)
-
-                forAllPlayers { player ->
-                    val entity = player.entity ?: return@forAllPlayers
-
-                    if (entity.gameMode == GameMode.SPECTATOR)
-                        entity.gameMode = GameMode.SURVIVAL
-                }
-
-                server.scheduler.runTaskLater(plugin, { ->
-                    forAllPlayers { player ->
-                        player.entity?.resetSpecificStats(resetEnvironment = true)
-                    }
-                }, fixEnvironmentAfterTicks)
+                endPart()
             }, fadeTicks)
         }, delayTicks)
 
     }
 
     fun startMeeting() {
-        if (!active) {
+        if (!isActive) {
             return
         }
 
@@ -538,13 +578,13 @@ class Session(
                 if (!player.data.hasFlag(Forensic.FORENSIC_FLAG_KEY)) {
                     val appearance = player.getAppearance()
                     val defaultAppearance = player.getDefaultAppearance()
-                    val contaminator = corpse.contaminators[appearance.uniqueId]
+                    val contaminator = corpse.contaminatorAppearances[appearance.uuid]
 
                     // some balogna
                     // if no contaminator, then apply
                     // if yes contaminator, but contaminator is not player's default appearance when player is
                     if (contaminator == null || (appearance == defaultAppearance && contaminator != defaultAppearance)) {
-                        corpse.contaminators[appearance.uniqueId] = appearance
+                        corpse.contaminatorAppearances[appearance.uuid] = appearance
                         player.entity.sendMessage(
                             "You have contaminated the corpse.".colored(Colors.VERY_RED.textColor)
                         )
@@ -585,23 +625,28 @@ class Session(
     fun removeCorpse(uuid: UUID) {
         val corpse = corpses[uuid] ?: return
         corpses.remove(uuid)
+        corpse.tracker.delete()
         corpse.mannequin.remove()
         corpse.interaction.remove()
     }
 
+    fun addCorpse(corpse: SessionCorpse) {
+        corpses[corpse.uniqueId] = corpse
+    }
+
     private fun spawnCorpse(
         location: Location,
-        player: OnlineSessionPlayer,
+        player: SessionPlayer,
         causeOfDeath: String,
         killerPlayer: SessionPlayer?,
         killerEntity: UUID?,
-        contaminators: Map<UUID, Appearance>
+        contaminatorAppearances: Map<UUID, Appearance>
     ): UUID {
         val appearance = player.getAppearance()
 
         val mannequin = location.world.spawnEntity(location, EntityType.MANNEQUIN) as Mannequin
         mannequin.isInvulnerable = true
-        mannequin.profile = ResolvableProfile.resolvableProfile(appearance.skin)
+        mannequin.profile = appearance.skin.toResolvableProfile()
         mannequin.setPose(Pose.SLEEPING, true)
         mannequin.getAttribute(Attribute.STEP_HEIGHT)?.baseValue = 1.2523
 
@@ -611,20 +656,21 @@ class Session(
         interaction.interactionHeight = 0.5f
         interaction.isResponsive
 
-        for (contaminator in contaminators.values) {
-            if (contaminator.appearAs.role.settings.alignment.isEvil) {
-                contaminator.appearAs.entity?.sendMessage(Component.text("Hide the body by crouching.").color(Colors.VERY_RED.textColor))
+        for (contaminatorAppearance in contaminatorAppearances.values) {
+            val contaminator = players[contaminatorAppearance.uuid] ?: continue
+            if (contaminator.role.settings.alignment.isEvil) {
+                contaminator.entity?.sendMessage(Component.text("Hide the body by crouching.").color(Colors.VERY_RED.textColor))
             } else {
-                contaminator.appearAs.entity?.sendMessage(Component.text("You have contaminated the corpse.").color(Colors.VERY_RED.textColor))
+                contaminator.entity?.sendMessage(Component.text("You have contaminated the corpse.").color(Colors.VERY_RED.textColor))
             }
         }
 
-        val contaminators = contaminators.toMutableMap()
-        contaminators[appearance.uniqueId] = appearance
+        val contaminators = contaminatorAppearances.toMutableMap()
+        contaminators[appearance.uuid] = appearance
 
         plugin.chunkLoader.addEntity(mannequin)
 
-        val tracker = plugin.waypointsManager.newTracker(LocationProvider.Entity(mannequin.uniqueId)).apply {
+        val tracker = waypointManager.newTracker(PersistentProvider.EntityLocation(mannequin.uniqueId)).apply {
             interval = settings.waypointUpdateIntervalTicks
         }
 
@@ -691,8 +737,47 @@ class Session(
 ////        }
 //    }
 
-    private fun initDeadPlayer(player: Player) {
-        player.gameMode = GameMode.SPECTATOR
+
+
+    data class DeathPackage(
+        val wasAlive: Boolean,
+        val oldTrackerColor: Color,
+        val spawnedCorpseUuid: UUID?,
+    )
+
+    fun initDeadPlayer(player: SessionPlayer, killer: SessionPlayer?, contaminators: Map<UUID, Appearance>, spawnCorpse: Boolean): DeathPackage {
+        val corpse = if (spawnCorpse) {
+            val deathReason = deathCauseFriendlyString(player.entity?.lastDamageCause?.cause)
+            spawnCorpse(player.entity?.location ?: settings.bellLocation, player, deathReason, player, killer?.uniqueId, contaminators)
+        } else {
+            null
+        }
+
+        val deathPackage = DeathPackage(
+            wasAlive = player.isAlive,
+            oldTrackerColor = player.tracker.color,
+            spawnedCorpseUuid = corpse
+        )
+        player.isAlive = false
+        println("init dead")
+        player.whenOnline { player ->
+            println("init gamemode")
+            player.entity.gameMode = GameMode.SPECTATOR
+        }
+        player.tracker.color = Color.GRAY
+        player.giveTrait(Ghost.SETTINGS.provider, TraitCause.Death)
+
+        return deathPackage
+    }
+
+    fun reverseInitDeadPlayer(player: SessionPlayer, deathPackage: DeathPackage) {
+        deathPackage.spawnedCorpseUuid?.let { removeCorpse(it) }
+        player.isAlive = deathPackage.wasAlive
+        player.whenOnline {
+            player.entity?.gameMode = GameMode.SURVIVAL
+        }
+        player.tracker.color = deathPackage.oldTrackerColor
+        player.removeTraitCause(Ghost.SETTINGS.key, TraitCause.Death)
     }
 
 //    private fun qualifiesForLastChance(event: PlayerDeathEvent): Boolean {
@@ -719,7 +804,16 @@ class Session(
         return true
     }
 
-    fun addNewPlayer(player: Player, role: Role = Survivor.SETTINGS.provider()): Boolean {
+    fun addDeserializedPlayer(sessionPlayer: SessionPlayer): Boolean {
+        if (players[sessionPlayer.uniqueId] != null) {
+            return false
+        }
+
+        players[sessionPlayer.uniqueId] = sessionPlayer
+        return true
+    }
+
+    fun addNewPlayer(player: Player, role: Role.Settings = Survivor.SETTINGS): Boolean {
         if (players[player.uniqueId] != null) {
             return false
         }
@@ -727,17 +821,22 @@ class Session(
         val sessionPlayer = SessionPlayer(
             uniqueId = player.uniqueId,
             name = player.name,
-            role = role,
+            roleProvider = role.provider,
             session = this,
-            tracker = plugin.waypointsManager.newTracker(LocationProvider.Entity(player.uniqueId)).apply {
+            tracker = waypointManager.newTracker(PersistentProvider.EntityLocation(player.uniqueId)).apply {
                 interval = settings.waypointUpdateIntervalTicks
             }
         )
 
-        traitsForTheTaking.lastOrNull()?.let { trait -> sessionPlayer.giveTrait(trait) }
+//        traitsForTheTaking.lastOrNull()?.let { trait -> sessionPlayer.giveTrait(trait, TraitCause.Primary) }
 
         players[sessionPlayer.uniqueId] = sessionPlayer
         initPlayer(sessionPlayer.onlineSessionPlayer!!)
+        InfoPresenter.playSuspense(sessionPlayer.entity!!)
+
+        server.scheduler.runTaskLater(plugin, { ->
+            presentRole(sessionPlayer)
+        }, 60L)
 
         return true
     }
@@ -1003,6 +1102,8 @@ class Session(
         val tickNumber = event.tickNumber
 
         checkPlayerNearCorpse()
+        waypointManager.tick(event)
+        actionBarManager.tick(event)
 
         forAllPlayers { player ->
             doTraitEvent(TraitEvent.TickEvent(
@@ -1037,9 +1138,10 @@ class Session(
 
         val message = PlainTextComponentSerializer.plainText().serialize(event.message())
         val entity = event.player
-        val player = players[entity.uniqueId] ?: return
+        val player = players[entity.uniqueId]?.onlineSessionPlayer ?: return
 
-        if (player.isMuted()) {
+        if (player.data.hasFlag(Muted.MUTED_KEY)) {
+            player.entity.sendMessage("You may not talk because you are muted.")
             return
         }
 
@@ -1113,7 +1215,7 @@ class Session(
         val traitorWin = players.values.any { player ->
             player.isAlive
                 && player.role.settings.alignment.isTraitor
-                && player.traits().none { (trait, cause) -> trait.getWinCondition(player).isUnable }
+                && player.canWin
         }
 
         if (traitorWin) {
@@ -1123,7 +1225,7 @@ class Session(
         val survivorWin = players.values.any { player ->
             player.isAlive
                 && player.role.settings.alignment.isSurvivor
-                && player.traits().none { (trait, cause) -> trait.getWinCondition(player).isUnable }
+                && player.canWin
         }
 
         if (survivorWin) {
@@ -1131,9 +1233,11 @@ class Session(
         }
 
         val neutralWin = players.values.any { player ->
-            player.isAlive
-                && player.role.settings.alignment.isNeutral
-                && player.traits().none { (trait, cause) -> trait.getWinCondition(player).isUnableOrDefault }
+            player.role.settings.alignment.isNeutral
+                player.canWin
+                && player.traitsByPrecedence()
+                    .filter { trait -> trait.settings.canWinWhileDead }
+                    .any { trait -> trait.getWinCondition(player).isPassive }
         }
 
         if (neutralWin) {
@@ -1146,44 +1250,41 @@ class Session(
     private fun determineGameResult(endGameReason: EndGameReason): GameResult {
         val defaultWinners = endGameReason.determineDefaultWinners(this)
 
-        val passiveWinners = players.values.filterTo(mutableSetOf()) { player ->
-            var anyPassive = false
-            for ((trait, cause) in player.traits()) {
-                if (!player.isAlive && !trait.settings.canWinWhileDead) {
-                    continue
-                }
-
-                val winCondition = trait.getWinCondition(player)
-                if (winCondition.isPassive) {
-                    anyPassive = true
-                }
-                if (winCondition.isUnable) {
-                    return@filterTo false
-                }
-            }
-            anyPassive
+        val passiveWinners = players.values.filterTo(mutableSetOf()) {
+            it.canWin
+                && it.traitsByPrecedence().any { trait -> trait.getWinCondition(it).isPassive }
         }
 
         val winners = defaultWinners + passiveWinners
         val losers = players.values.filterTo(mutableSetOf()) { !winners.contains(it) }
 
         return GameResult(
+            session = this,
             winners = winners,
             losers = losers,
             reason = endGameReason
         )
     }
 
-    fun <T: TraitEvent> doTraitEvent(event: T, callback: Trait.(T) -> Unit, evenIfDead: Boolean = false): T {
-        for ((trait, cause) in event.player.traits()) {
+
+    inline fun <reified T: Trait, E: TraitEvent> doTraitEvent(event: E, noinline callback: T.(E) -> Unit, evenIfDead: Boolean = false): E {
+        return doTraitEvent(T::class.java, event, callback, evenIfDead)
+    }
+
+    fun <T: Trait, E: TraitEvent> doTraitEvent(traitClass: Class<T>, event: E, callback: T.(E) -> Unit, evenIfDead: Boolean = false): E {
+        for (trait in event.player.traitsByPrecedence()) {
             if (!event.player.isAlive && !trait.settings.activeWhileDead && !evenIfDead) {
                 continue
             }
 
-            callback(trait, event)
+            if (traitClass.isInstance(trait)) {
+                val castedTrait = traitClass.cast(trait)
 
-            if (event is TraitEvent.Handleable && event.isHandled) {
-                return event
+                callback.invoke(castedTrait, event)
+
+                if (event is TraitEvent.Handleable && event.isHandled) {
+                    return event
+                }
             }
         }
         return event
@@ -1239,6 +1340,14 @@ class Session(
     }
 
     @EventHandler
+    fun onCraftEvent(event: PrepareItemCraftEvent) {
+        val player = players[event.viewers.firstOrNull()?.uniqueId]?.onlineSessionPlayer ?: return
+
+        val result = doTraitEvent(TraitEvent.CraftItem(this, player, event.recipe, event.inventory, event.inventory.result), Trait::onCraftItem)
+        event.inventory.result = result.resultItem
+    }
+
+    @EventHandler
     fun onPlayerAdvancement(event: PlayerAdvancementDoneEvent) {
         event.message(null)
     }
@@ -1283,11 +1392,14 @@ class Session(
         val victimEntity = event.entity
         val victimPlayer = players[victimEntity.uniqueId]?.onlineSessionPlayer
 
-        // disable immediate pvp
-        if (victimPlayer != null && attackingPlayer != null && !hasFirstMeetingOccurred) {
+        // disable meeting pvp and pvp before the FIRST meeting
+        if (victimPlayer != null && attackingPlayer != null && (!hasFirstMeetingOccurred || activeMeeting != null)) {
             event.isCancelled = true
             return
         }
+
+        event.damage
+
 
         // events
         if (victimPlayer != null) {
@@ -1298,8 +1410,12 @@ class Session(
                 victimPlayer = victimPlayer,
                 attackingEntity = attackingEntity,
                 victimEntity = victimEntity,
-                isKilling = false
+                isKilling = false,
+                cause = event.cause,
+                damageAmount = event.damage
             ), Trait::onTakeDamage)
+
+            event.damage = result.damageAmount
 
             if (result.isCancelled) { event.isCancelled = true }
             if (result.isHandled) return
@@ -1313,8 +1429,12 @@ class Session(
                 victimPlayer = victimPlayer,
                 attackingEntity = attackingEntity,
                 victimEntity = victimEntity,
-                isKilling = false
+                isKilling = false,
+                cause = event.cause,
+                damageAmount = event.damage
             ), Trait::onDealDamage)
+
+            event.damage = result.damageAmount
 
             if (result.isCancelled) { event.isCancelled = true }
             if (result.isHandled) return
@@ -1328,7 +1448,9 @@ class Session(
                 victimPlayer = victimPlayer,
                 attackingEntity = attackingEntity,
                 victimEntity = victimEntity,
-                isKilling = false
+                isKilling = false,
+                cause = event.cause,
+                damageAmount = event.damage
             ), Trait::onAnyDamageDealt)
         }
     }
@@ -1348,22 +1470,17 @@ class Session(
 
         event.drops.removeAll { it.isEphemeral }
 
-        var wasAlive = false
-        var corpseSpawned: UUID? = null
+        var deathPackage by Delegates.notNull<DeathPackage>()
 
         if (victimPlayer != null) {
-            val contaminators = mutableMapOf<UUID, Appearance>()
-            if (attackingPlayer != null) {
+            val contaminators = if (attackingPlayer != null) {
                 val appearance = attackingPlayer.getAppearance()
-                contaminators[appearance.uniqueId] = appearance
+                mapOf(appearance.uuid to appearance)
+            } else {
+                emptyMap()
             }
 
-            wasAlive = victimPlayer.isAlive
-
-            val deathReason = deathCauseFriendlyString(event.entity.lastDamageCause?.cause)
-            victimPlayer.isAlive = false
-            victimPlayer.giveTrait(Ghost, Trait.TraitCause.Death)
-            corpseSpawned = spawnCorpse(victimPlayer.entity.location, victimPlayer, deathReason, attackingPlayer, attackingEntity?.uniqueId, contaminators)
+            deathPackage = initDeadPlayer(victimPlayer, attackingPlayer, contaminators, true)
         }
 
         run {
@@ -1375,8 +1492,10 @@ class Session(
                     victimPlayer = victimPlayer,
                     attackingEntity = attackingEntity,
                     victimEntity = victimEntity,
-                    isKilling = true
-                ), Trait::onTakeDamage, evenIfDead = wasAlive)
+                    isKilling = true,
+                    cause = victimEntity.lastDamageCause?.cause ?: EntityDamageEvent.DamageCause.KILL,
+                    damageAmount = victimEntity.lastDamage
+                ), Trait::onTakeDamage, evenIfDead = deathPackage.wasAlive)
 
                 if (result.isCancelled) { event.isCancelled = true }
                 if (result.isHandled) return@run
@@ -1390,8 +1509,10 @@ class Session(
                     victimPlayer = victimPlayer,
                     attackingEntity = attackingEntity,
                     victimEntity = victimEntity,
-                    isKilling = true
-                ), Trait::onDealDamage, evenIfDead = wasAlive)
+                    isKilling = true,
+                    cause = victimEntity.lastDamageCause?.cause ?: EntityDamageEvent.DamageCause.KILL,
+                    damageAmount = victimEntity.lastDamage
+                ), Trait::onDealDamage)
 
                 if (result.isCancelled) { event.isCancelled = true }
                 if (result.isHandled) return@run
@@ -1405,15 +1526,15 @@ class Session(
                     victimPlayer = victimPlayer,
                     attackingEntity = attackingEntity,
                     victimEntity = victimEntity,
-                    isKilling = true
+                    isKilling = true,
+                    cause = victimEntity.lastDamageCause?.cause ?: EntityDamageEvent.DamageCause.KILL,
+                    damageAmount = victimEntity.lastDamage
                 ), Trait::onAnyDamageDealt)
             }
         }
 
         if (event.isCancelled && victimPlayer != null) {
-            victimPlayer.isAlive = wasAlive
-            victimPlayer.removeTrait(Ghost.SETTINGS.key, Trait.TraitCause.Death)
-            removeCorpse(corpseSpawned!!)
+            reverseInitDeadPlayer(victimPlayer, deathPackage)
         }
     }
 
@@ -1492,11 +1613,9 @@ class Session(
     fun onPlayerJoin(event: PlayerJoinEvent) {
         val player = players[event.player.uniqueId]?.onlineSessionPlayer ?: return
 
-        if (!player.isAlive) {
-            initDeadPlayer(player.entity)
-        }
-
+        player.notifyOnline()
         player.updateAppearance()
+        waypointManager.onPlayerJoinEvent(event)
 
         doTraitEvent(TraitEvent.JoinServerEvent(this, player), Trait::onJoinServer)
     }
@@ -1505,6 +1624,7 @@ class Session(
     fun onPlayerQuit(event: PlayerQuitEvent) {
         val player = players[event.player.uniqueId]?.onlineSessionPlayer ?: return
 
+        waypointManager.onPlayerQuitEvent(event)
         activeMeeting?.checkIfAllVotesMade()
 
         doTraitEvent(TraitEvent.QuitServerEvent(this, player), Trait::onQuitServer)
@@ -1512,11 +1632,11 @@ class Session(
 
     @EventHandler
     fun onPlayerRespawn(event: PlayerPostRespawnEvent) {
-        val sessionPlayer = players[event.player.uniqueId] ?: return
+        val sessionPlayer = players[event.player.uniqueId]?.onlineSessionPlayer ?: return
 
-        if (!sessionPlayer.isAlive) {
-            initDeadPlayer(event.player)
-        }
+//        if (!sessionPlayer.isAlive) {
+//            initDeadPlayer(sessionPlayer)
+//        }
     }
 
     @EventHandler
@@ -1614,13 +1734,31 @@ class Session(
 
     @EventHandler
     fun onClickEvent(event: InventoryClickEvent) {
-        val invType = event.clickedInventory?.type
+        // handle bound item
+        var bound = false
 
-        if (invType == InventoryType.PLAYER || invType == InventoryType.CRAFTING) {
-            return
+        var bundleInvolved = false
+        if (event.currentItem?.hasData(DataComponentTypes.BUNDLE_CONTENTS) ?: false) {
+            bundleInvolved = true
         }
 
-        var bound = false
+        if (event.cursor.hasData(DataComponentTypes.BUNDLE_CONTENTS)) {
+            bundleInvolved = true
+        }
+
+        if (!bundleInvolved) {
+            if (event.isShiftClick && event.clickedInventory?.type != InventoryType.PLAYER) {
+                return
+            }
+
+            if (!event.isShiftClick && event.clickedInventory?.type == InventoryType.PLAYER) {
+                return
+            }
+
+            if (event.isShiftClick && event.clickedInventory?.type == InventoryType.PLAYER && event.view.topInventory.type == InventoryType.CRAFTING) {
+                return
+            }
+        }
 
         if (event.cursor.isBound) {
             bound = true
@@ -1676,5 +1814,98 @@ class Session(
 
         if (result.isCancelled) { event.isCancelled = true }
         if (result.isAnimated) event.player.swingHandClientside(event.hand ?: EquipmentSlot.HAND)
+    }
+
+    class DataType(val sessionManager: SessionManager) : PersistentDataType<PersistentDataContainer, Session> {
+        companion object {
+            val isActiveKey = PersistentDataKey.of(key("is_active"), PersistentDataType.BOOLEAN)
+            val settingsKey = PersistentDataKey.of(key("settings"), SessionSettings.DataType)
+            val dataKey = PersistentDataKey.of(key("data"), MutableDataContainer.DataType)
+            val availableTraitsKey = PersistentDataKey.of(
+                key("available_traits"),
+                ListDataType(OptionalDataType(KeyDataType))
+            )
+            fun corpsesKey(session: Session) = PersistentDataKey.of(
+                key("corpses"),
+                ListDataType(SessionCorpse.DataType(session))
+            )
+            fun trackersKey(session: Session) = PersistentDataKey.of(
+                key("trackers"),
+                ListDataType(Tracker.DataType(session.waypointManager))
+            )
+            fun sectionsKey(session: Session) = PersistentDataKey.of(
+                key("sections"),
+                ListDataType(Section.DataType(session.actionBarManager))
+            )
+            fun playersKey(session: Session) = PersistentDataKey.of(
+                key("players"),
+                ListDataType(SessionPlayer.DataType(session))
+            )
+        }
+
+        override fun getPrimitiveType() = PersistentDataContainer::class.java
+        override fun getComplexType() = Session::class.java
+
+        override fun toPrimitive(
+            complex: Session,
+            context: PersistentDataAdapterContext
+        ): PersistentDataContainer {
+            val pdc = context.newPersistentDataContainer()
+
+            pdc[isActiveKey] = complex.isActive
+            pdc[settingsKey] = complex.settings
+            pdc[dataKey] = complex.data
+            pdc[availableTraitsKey] = complex.availableTraits.mapTo(mutableListOf()) { Optional.ofNullable(it?.key) }
+            pdc[corpsesKey(complex)] = complex.corpses.values.toMutableList()
+            pdc[trackersKey(complex)] = complex.waypointManager.trackers.values.toMutableList()
+            pdc[sectionsKey(complex)] = complex.actionBarManager.sections.values.toMutableList()
+            pdc[playersKey(complex)] = complex.players.values.toMutableList()
+
+            return pdc
+        }
+
+        override fun fromPrimitive(
+            primitive: PersistentDataContainer,
+            context: PersistentDataAdapterContext
+        ): Session {
+            val availableTraits = primitive[availableTraitsKey]!!
+
+            val session = Session(
+                server = sessionManager.plugin.server,
+                plugin = sessionManager.plugin,
+                manager = sessionManager,
+                settings = primitive[settingsKey]!!,
+                data = primitive[dataKey]!!,
+                isActive = primitive[isActiveKey]!!,
+                availableTraits = availableTraits.map {
+                    it.getOrNull()?.let { key -> Registries.traitRegistry[key] ?.value }
+                }
+            )
+
+            // players has to come first because sessionCorpses references
+            val players = primitive[playersKey(session)]!!
+            val sections = primitive[sectionsKey(session)]!!
+            val trackers = primitive[trackersKey(session)]!!
+            val sessionCorpses = primitive[corpsesKey(session)]!!
+
+            for (player in players) {
+                session.addDeserializedPlayer(player)
+            }
+
+            for (section in sections) {
+                session.actionBarManager.addSection(section)
+            }
+
+            for (tracker in trackers) {
+                session.waypointManager.addTracker(tracker)
+            }
+
+            for (corpse in sessionCorpses) {
+                session.addCorpse(corpse)
+            }
+
+            return session
+        }
+
     }
 }

@@ -3,19 +3,25 @@ package io.github.metrolung.traitorgame.role.roles
 import io.github.metrolung.traitorgame.Colors
 import io.github.metrolung.traitorgame.SessionPlayer
 import io.github.metrolung.traitorgame.TraitorGamePlugin
+import io.github.metrolung.traitorgame.data.MutableDataContainer
+import io.github.metrolung.traitorgame.key
 import io.github.metrolung.traitorgame.role.Neutral
 import io.github.metrolung.traitorgame.role.Role
 import io.github.metrolung.traitorgame.role.RoleAlignment
-import io.github.metrolung.traitorgame.trait.MogulTrait
+import io.github.metrolung.traitorgame.trait.traits.MogulTrait
 import io.github.metrolung.traitorgame.trait.Trait
 import org.bukkit.Material
+import org.bukkit.persistence.PersistentDataContainer
 import xyz.xenondevs.invui.item.ItemBuilder
 
 class Mogul(
-    val mogulMoneyGoal: Long = ((MogulTrait.SETTINGS.configs?.getDouble("money-goal") ?: 500.0) * 100).toLong()
+    override val data: MutableDataContainer,
+    override val player: SessionPlayer,
+    val mogulMoneyGoal: Long =
+        ((SETTINGS.configs?.getDouble("money-goal", 500.0) ?: 500.0) * 100).toLong()
 ) : Neutral {
-    override fun getDefaultTraits(): List<(SessionPlayer?) -> Trait>
-        = super.getDefaultTraits() + { MogulTrait(mogulMoneyGoal) }
+    override fun getDefaultTraits(): List<Trait.Provider>
+        = super.getDefaultTraits() + { uniqueId, causes, data, player -> MogulTrait(uniqueId, causes, data, player, mogulMoneyGoal) }
 
     override val settings: Role.Settings
         get() = SETTINGS
@@ -23,13 +29,13 @@ class Mogul(
     companion object {
         @JvmField
         val SETTINGS: Role.Settings = Role.Settings(
-            key = TraitorGamePlugin.key("mogul"),
+            key = key("mogul"),
             name = "Mogul",
             roleColor = Colors.NEUTRAL_YELLOW,
             alignment = RoleAlignment.PASSIVE_NEUTRAL,
             itemProvider = ItemBuilder(Material.GOLD_INGOT),
             descriptionProvider = { "Mogul description" },
-            provider = { Mogul() }
+            provider = ::Mogul
         )
     }
 }
