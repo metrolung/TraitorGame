@@ -3,6 +3,10 @@ incognito:
   amount: 0
   chance: 100%
 
+infector:
+  amount: 0
+  chance: 100%
+
 jester:
   amount: 0
   chance: 100%
