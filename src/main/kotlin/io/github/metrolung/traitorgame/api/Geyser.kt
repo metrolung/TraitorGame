@@ -8,6 +8,8 @@ internal object Geyser {
     val api: GeyserApi? by lazy {
         try {
             GeyserApi.api()
+        } catch (_: NoClassDefFoundError) {
+            null
         } catch (_: ClassNotFoundException) {
             null
         }

@@ -8,6 +8,8 @@ internal object Floodgate {
     val api: FloodgateApi? by lazy {
         try {
             FloodgateApi.getInstance()
+        } catch (_: NoClassDefFoundError) {
+            null
         } catch (_: ClassNotFoundException) {
             null
         }
