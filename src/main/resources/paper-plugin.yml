@@ -6,6 +6,8 @@ main: io.github.metrolung.traitorgame.TraitorGamePlugin
 api-version: '26.3'
 bootstrapper: io.github.metrolung.traitorgame.TraitorGameBootstrap
 
+load: POSTWORLD
+
 dependencies:
   server:
     packetevents:
@@ -24,3 +26,6 @@ dependencies:
       load: BEFORE
       required: true
       join-classpath: true
+    voicechat:
+      load: BEFORE
+      required: false

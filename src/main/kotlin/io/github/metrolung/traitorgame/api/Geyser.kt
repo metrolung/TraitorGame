@@ -4,7 +4,7 @@ import org.geysermc.floodgate.api.FloodgateApi
 import org.geysermc.geyser.api.GeyserApi
 import java.util.UUID
 
-object Geyser {
+internal object Geyser {
     val api: GeyserApi? by lazy {
         try {
             GeyserApi.api()

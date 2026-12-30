@@ -2,7 +2,7 @@ package io.github.metrolung.traitorgame.trait.traits
 
 import io.github.metrolung.traitorgame.Colors
 import io.github.metrolung.traitorgame.SessionPlayer
-import io.github.metrolung.traitorgame.TraitorGamePlugin
+import io.github.metrolung.traitorgame.api.VoiceChat
 import io.github.metrolung.traitorgame.data.MutableDataContainer
 import io.github.metrolung.traitorgame.key
 import io.github.metrolung.traitorgame.trait.Trait
@@ -25,10 +25,12 @@ data class Muted(
 
     override fun onTraitGiven(event: TraitEvent.GivenEvent) {
         event.player.data.addFlag(MUTED_KEY)
+        VoiceChat.setPlayerMuted(event.player.uniqueId, true)
     }
 
     override fun onTraitTaken(event: TraitEvent.TakenEvent) {
         event.player.data.remove(MUTED_KEY)
+        VoiceChat.setPlayerMuted(event.player.uniqueId, false)
     }
 
 
@@ -39,7 +41,7 @@ data class Muted(
             key = key("muted"),
             name = "Muted",
 //        isVisible = false,
-            traitColor = Colors.DETECTIVE_BLUE,
+            traitColor = Colors.MID_GRAY,
             itemProvider = ItemBuilder(Material.LIGHT_BLUE_DYE),
             descriptionProvider = { "You may not talk." },
             provider = ::Muted

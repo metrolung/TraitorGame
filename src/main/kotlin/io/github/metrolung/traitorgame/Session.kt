@@ -97,6 +97,7 @@ import java.util.*
 import kotlin.collections.component1
 import kotlin.collections.mutableSetOf
 import kotlin.collections.set
+import kotlin.collections.toList
 import kotlin.jvm.optionals.getOrNull
 import kotlin.math.atan2
 import kotlin.math.ceil
@@ -1272,7 +1273,7 @@ class Session(
     }
 
     fun <T: Trait, E: TraitEvent> doTraitEvent(traitClass: Class<T>, event: E, callback: T.(E) -> Unit, evenIfDead: Boolean = false): E {
-        for (trait in event.player.traitsByPrecedence()) {
+        for (trait in event.player.traitsByPrecedence().toList()) {
             if (!event.player.isAlive && !trait.settings.activeWhileDead && !evenIfDead) {
                 continue
             }

@@ -2,28 +2,13 @@ package io.github.metrolung.traitorgame
 
 import io.github.metrolung.traitorgame.api.Floodgate
 import io.github.metrolung.traitorgame.api.Geyser
+import io.github.metrolung.traitorgame.api.VoiceChat
 import io.github.metrolung.traitorgame.command.*
 import io.github.metrolung.traitorgame.communication.NametagManager
 import io.github.metrolung.traitorgame.communication.PlayerListManager
 import io.github.metrolung.traitorgame.dialog.DialogHelper
 import io.github.metrolung.traitorgame.role.roles.*
-import io.github.metrolung.traitorgame.trait.traits.Bard
-import io.github.metrolung.traitorgame.trait.traits.Coroner
-import io.github.metrolung.traitorgame.trait.traits.Detective
-import io.github.metrolung.traitorgame.trait.traits.Baker
-import io.github.metrolung.traitorgame.trait.traits.Bouncy
-import io.github.metrolung.traitorgame.trait.traits.Forensic
-import io.github.metrolung.traitorgame.trait.traits.Ghost
-import io.github.metrolung.traitorgame.trait.traits.Intel
-import io.github.metrolung.traitorgame.trait.traits.JesterTrait
-import io.github.metrolung.traitorgame.trait.traits.LastChance
-import io.github.metrolung.traitorgame.trait.traits.NecromancerTrait
-import io.github.metrolung.traitorgame.trait.traits.IncognitoTrait
-import io.github.metrolung.traitorgame.trait.traits.MogulTrait
-import io.github.metrolung.traitorgame.trait.traits.Mystic
-import io.github.metrolung.traitorgame.trait.traits.Sheriff
-import io.github.metrolung.traitorgame.trait.traits.Swabber
-import io.github.metrolung.traitorgame.trait.traits.UndeadTrait
+import io.github.metrolung.traitorgame.trait.traits.*
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents
 import org.bukkit.Material
 import org.bukkit.inventory.ShapedRecipe
@@ -44,8 +29,6 @@ class TraitorGamePlugin : JavaPlugin(), EventRegistrar {
     lateinit var chunkLoader: ChunkLoader
     lateinit var resourcePackManager: ResourcePackManager
     lateinit var codewords: List<String>
-
-
 
     override fun reloadConfig() {
         super.reloadConfig()
@@ -79,6 +62,17 @@ class TraitorGamePlugin : JavaPlugin(), EventRegistrar {
 
         server.pluginManager.registerEvents(DialogHelper, this)
 
+        Log.logger.info("known services: ${server.servicesManager.knownServices}")
+
+        if (VoiceChat.serviceClass != null) {
+            val service = server.servicesManager.load(VoiceChat.serviceClass!!)
+            if (service != null) {
+                service.registerPlugin(VoiceChat.TraitorGameVCPlugin())
+            } else {
+                Log.logger.info("Voice chat service not found")
+            }
+        }
+
         Floodgate.api?.eventBus?.subscribe(SkinApplyEvent::class.java, this.skinChanger::onSkinLoad)
         Geyser.api?.eventBus()?.subscribe(this, GeyserDefineResourcePacksEvent::class.java, this.resourcePackManager::onDefineResourcePack)
 
@@ -111,20 +105,23 @@ class TraitorGamePlugin : JavaPlugin(), EventRegistrar {
         Incognito.SETTINGS.register()
         Undead.SETTINGS.register()
 
+        Baker.SETTINGS.register()
         Bard.SETTINGS.register()
         Bouncy.SETTINGS.register()
         Coroner.SETTINGS.register()
         Detective.SETTINGS.register()
-        Baker.SETTINGS.register()
         Forensic.SETTINGS.register()
         Ghost.SETTINGS.register()
+        IncognitoTrait.SETTINGS.register()
+        InfectorTrait.SETTINGS.register()
         Intel.SETTINGS.register()
         JesterTrait.SETTINGS.register()
         LastChance.SETTINGS.register()
         MogulTrait.SETTINGS.register()
+        Muted.SETTINGS.register()
         Mystic.SETTINGS.register()
+        NecromancerArmy.SETTINGS.register()
         NecromancerTrait.SETTINGS.register()
-        IncognitoTrait.SETTINGS.register()
         Sheriff.SETTINGS.register()
         Swabber.SETTINGS.register()
         UndeadTrait.SETTINGS.register()

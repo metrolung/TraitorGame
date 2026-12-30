@@ -4,7 +4,7 @@ import org.geysermc.floodgate.api.FloodgateApi
 import java.util.UUID
 
 
-object Floodgate {
+internal object Floodgate {
     val api: FloodgateApi? by lazy {
         try {
             FloodgateApi.getInstance()

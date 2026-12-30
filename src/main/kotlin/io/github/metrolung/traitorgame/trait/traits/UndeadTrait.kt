@@ -31,7 +31,10 @@ data class UndeadTrait(
     var disguiseId: Int? by data.field(key("disguise_id"), PersistentDataType.INTEGER)
 
     override fun getAuxiliaryTraits(): List<Trait.Provider>
-        = super.getAuxiliaryTraits() + { uniqueId, causes, data, player -> NecromancerArmy(uniqueId, causes, data, player, necromancer) }
+        = super.getAuxiliaryTraits() + listOf(
+            { uniqueId, causes, data, player -> NecromancerArmy(uniqueId, causes, data, player, necromancer) },
+            Muted.SETTINGS.provider
+        )
 
     override fun onTraitGiven(event: TraitEvent.GivenEvent) {
         disguiseId = event.player.setAppearance(Skin(

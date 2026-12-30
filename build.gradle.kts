@@ -14,6 +14,7 @@ repositories {
     maven("https://repo.codemc.io/repository/maven-releases/")
     maven("https://repo.codemc.io/repository/maven-snapshots/")
     maven("https://repo.nekroplex.com/releases")
+    maven("https://maven.maxhenkel.de/repository/public")
 }
 
 dependencies {
@@ -24,6 +25,7 @@ dependencies {
     compileOnly("com.github.retrooper:packetevents-spigot:2.15.0")
     compileOnly("com.github.koca2000:NoteBlockAPI:1.7.0")
     compileOnly("dev.jorel:commandapi-paper-core:12.1.0")
+    compileOnly("de.maxhenkel.voicechat:voicechat-api:2.6.25")
 
     implementation("xyz.xenondevs.invui:invui:2.5.2")
     implementation("xyz.xenondevs.invui:invui-kotlin:2.5.2")
@@ -43,6 +45,7 @@ tasks {
         downloadPlugins {
             modrinth("PacketEvents", "2.15.0+spigot")
             modrinth("commandapi", "12.1.0")
+//            modrinth("simple-voice-chat", "bukkit-2.6.25")
         }
         // Configure the Minecraft version for our task.
         // This is the only required configuration besides applying the plugin.
