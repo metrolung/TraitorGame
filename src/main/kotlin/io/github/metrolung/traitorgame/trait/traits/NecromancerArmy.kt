@@ -1,6 +1,7 @@
 package io.github.metrolung.traitorgame.trait.traits
 
 import io.github.metrolung.traitorgame.Colors
+import io.github.metrolung.traitorgame.Log
 import io.github.metrolung.traitorgame.SessionPlayer
 import io.github.metrolung.traitorgame.TraitorGamePlugin
 import io.github.metrolung.traitorgame.data.MutableDataContainer
@@ -15,7 +16,7 @@ import org.bukkit.persistence.PersistentDataContainer
 import xyz.xenondevs.invui.item.ItemBuilder
 import java.util.UUID
 
-class NecromancerArmy(
+data class NecromancerArmy(
     override val uniqueId: UUID,
     override val causes: MutableSet<TraitCause>,
     override val data: MutableDataContainer,
@@ -27,7 +28,12 @@ class NecromancerArmy(
 
     override fun onTraitGiven(event: TraitEvent.GivenEvent) {
         if (necromancer != null) {
+            println("${event.player.name}: i am now a necromancer army!")
             event.player.data[NECROMANCER_ARMY_KEY] = necromancer.uniqueId
+            println("${event.player.name}: data is now ${event.player.data}")
+        } else {
+            Log.logger.warn("NecromancerArmy trait has no specified necromancer!")
+            println("${event.player.name}: i am a necromancer army but no necromancer :(")
         }
     }
 
@@ -44,7 +50,7 @@ class NecromancerArmy(
             isVisible = false,
             traitColor = Colors.NECROMANCER_GREEN,
             itemProvider = ItemBuilder(Material.ROTTEN_FLESH),
-            descriptionProvider = { "You may are a part of a necromancer's army." },
+            descriptionProvider = { "You are a part of a necromancer's army." },
             provider = ::NecromancerArmy
         )
     }

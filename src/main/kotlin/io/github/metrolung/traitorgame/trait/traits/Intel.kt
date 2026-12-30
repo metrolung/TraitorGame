@@ -23,7 +23,7 @@ import org.bukkit.persistence.PersistentDataType
 import xyz.xenondevs.invui.item.ItemBuilder
 import java.util.UUID
 
-class Intel(
+data class Intel(
     override val uniqueId: UUID,
     override val causes: MutableSet<TraitCause>,
     override val data: MutableDataContainer,

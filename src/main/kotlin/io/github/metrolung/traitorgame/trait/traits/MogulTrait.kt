@@ -41,7 +41,7 @@ import kotlin.math.min
 import kotlin.random.Random
 import kotlin.text.iterator
 
-class MogulTrait(
+data class MogulTrait(
     override val uniqueId: UUID,
     override val causes: MutableSet<TraitCause>,
     override val data: MutableDataContainer,

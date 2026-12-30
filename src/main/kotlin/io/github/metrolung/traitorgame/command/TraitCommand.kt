@@ -69,15 +69,7 @@ fun traitCommand(plugin: TraitorGamePlugin) = commandTree("trait") {
     literalArgument("clear") {
         withRequirement { sender -> sender.isOp }
         entitySelectorArgumentOnePlayer("player") {
-            namespacedKeyArgument("trait", optional = true) {
-                includeSuggestions { _, builder ->
-                    for (key in Registries.traitRegistry.registered.values) {
-                        if (builder.remainingLowerCase in key.toString()) {
-                            builder.suggest(key.value.key.toString())
-                        }
-                    }
-                    builder.buildFuture()
-                }
+            traitKeyArgument("trait", optional = true) {
                 anyExecutor { sender, arguments ->
                     val player = arguments["player"] as Player
                     val sessionPlayer = getSessionPlayer(plugin, player) ?: run {
@@ -105,62 +97,8 @@ fun traitCommand(plugin: TraitorGamePlugin) = commandTree("trait") {
         }
     }
 
-    /*
-
-                    .then(Commands.argument("role", ArgumentTypes.namespacedKey())
-                        .suggests { _, builder ->
-                            for (key in Registries.roleRegistry.registered.values) {
-                                builder.suggest(key.value.key.toString())
-                            }
-                            builder.buildFuture()
-                        }
-
-     */
 }
 
 private fun getSessionPlayer(plugin: TraitorGamePlugin, entity: Entity): SessionPlayer? {
     return plugin.sessionManager.session?.players[entity.uniqueId]
 }
-
-//class RoleCommand(private val plugin: TraitorGamePlugin) {
-//    fun create(): LiteralArgumentBuilder<CommandSourceStack> {
-//        return Commands.literal("role")
-//            .executes { ctx -> this.executeRole(ctx!!) }
-//            .then(
-//                Commands.argument("target", ArgumentTypes.player())
-//                    .requires { source -> source.sender.isOp }
-//                    .executes { ctx -> this.executeRoleOther(ctx) }
-//            )
-//    }
-//
-//    private fun executeRole(ctx: CommandContext<CommandSourceStack>): Int {
-//        val executor = ctx.source.executor as? Player ?: run {
-//            ctx.source.sender.sendPlainMessage("Executor must be player")
-//            return Command.SINGLE_SUCCESS
-//        }
-//
-//        return getRole(ctx.source, executor)
-//    }
-//
-//    private fun executeRoleOther(ctx: CommandContext<CommandSourceStack>): Int {
-//        val targetResolver = ctx.getArgument("target", PlayerSelectorArgumentResolver::class.java)
-//        val target = targetResolver.resolve(ctx.source).first()
-//
-//        return getRole(ctx.source, target)
-//    }
-//
-//    private fun getRole(source: CommandSourceStack, player: Player): Int {
-//        val sessionPlayer: SessionPlayer = plugin.sessionManager.session?.players[player.uniqueId] ?: run {
-//            source.sender.sendPlainMessage("Could not determine role of ${player.name}")
-//            return Command.SINGLE_SUCCESS
-//        }
-//
-//
-//        InfoPresenter.showAllRoles(player)
-//        InfoPresenter.showAllTraits(player)
-//
-//        InfoPresenter.showPlayerSummary(player, sessionPlayer)
-//
-//        return Command.SINGLE_SUCCESS
-//    }
-//}

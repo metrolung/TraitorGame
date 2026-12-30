@@ -27,7 +27,7 @@ import kotlin.time.Clock
 import kotlin.time.DurationUnit
 import kotlin.time.toDuration
 
-class Coroner(
+data class Coroner(
     override val uniqueId: UUID,
     override val causes: MutableSet<TraitCause>,
     override val data: MutableDataContainer,

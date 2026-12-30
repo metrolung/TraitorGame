@@ -32,7 +32,7 @@ import xyz.xenondevs.invui.item.ItemBuilder
 import java.util.UUID
 import kotlin.random.Random
 
-class InfectorTrait(
+data class InfectorTrait(
     override val uniqueId: UUID,
     override val causes: MutableSet<TraitCause>,
     override val data: MutableDataContainer,

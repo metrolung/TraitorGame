@@ -15,7 +15,7 @@ import org.bukkit.persistence.PersistentDataContainer
 import xyz.xenondevs.invui.item.ItemBuilder
 import java.util.UUID
 
-class Sheriff(
+data class Sheriff(
     override val uniqueId: UUID,
     override val causes: MutableSet<TraitCause>,
     override val data: MutableDataContainer,

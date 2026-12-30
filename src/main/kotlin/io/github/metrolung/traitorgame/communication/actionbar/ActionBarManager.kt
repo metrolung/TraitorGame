@@ -1,6 +1,7 @@
 package io.github.metrolung.traitorgame.communication.actionbar
 
 import com.destroystokyo.paper.event.server.ServerTickEndEvent
+import com.github.retrooper.packetevents.protocol.world.waypoint.WaypointInfo
 import io.github.metrolung.traitorgame.Colors
 import io.github.metrolung.traitorgame.PersistentProvider
 import io.github.metrolung.traitorgame.Session
@@ -19,6 +20,8 @@ class ActionBarManager(
         field: MutableMap<UUID, Section> = mutableMapOf()
 
     private val overrideSections: MutableMap<Key, Section> = mutableMapOf()
+
+    private var lastComponents: Map<UUID, MutableList<Component>> = mutableMapOf()
 
     fun addSection(section: Section) {
         sections[section.uniqueId] = section
@@ -124,7 +127,9 @@ class ActionBarManager(
     }
 
     fun tick(event: ServerTickEndEvent) {
-        val componentsByPlayer = mutableMapOf<UUID, MutableList<Component>>()
+        val componentsByPlayer: Map<UUID, MutableList<Component>> = session.server.onlinePlayers.associate {
+            it.uniqueId to mutableListOf()
+        }
 
         for (section in sections.values.toList()) {
             section.timeout?.let { timeout ->
@@ -136,20 +141,25 @@ class ActionBarManager(
 
             val component = section.messageProvider.get()?.get(this) ?: continue
             for (playerUuid in section.audience) {
-                val components = componentsByPlayer.getOrPut(playerUuid) { mutableListOf() }
+                val components = componentsByPlayer[playerUuid] ?: continue
                 components.add(component)
             }
         }
 
-        session.server.sendActionBar(Component.space())
-        for ((playerUuid, sections) in componentsByPlayer) {
-            val player = session.server.getPlayer(playerUuid) ?: continue
+        for ((uuid, components) in componentsByPlayer) {
+            val oldComponents = lastComponents[uuid]
 
-            if (sections.isNotEmpty()) {
-                player.sendActionBar(
-                    Component.join(JoinConfiguration.separator(" | ".colored(Colors.LIGHT_GRAY)), sections)
-                )
+            // if this operation is redundant, and if the tick is not the 20th tick (for refresh)
+            if (event.tickNumber % 20 != 0 && oldComponents == components) {
+                continue
             }
+
+            val joined = Component.join(JoinConfiguration.separator(" | ".colored(Colors.LIGHT_GRAY)), components)
+            val player = session.server.getPlayer(uuid) ?: continue
+
+            player.sendActionBar(joined)
         }
+
+        lastComponents = componentsByPlayer
     }
 }

@@ -40,7 +40,7 @@ import org.bukkit.potion.PotionEffectType
 import xyz.xenondevs.invui.item.ItemBuilder
 import java.util.UUID
 
-class Bard(
+data class Bard(
     override val uniqueId: UUID,
     override val causes: MutableSet<TraitCause>,
     override val data: MutableDataContainer,
@@ -49,7 +49,6 @@ class Bard(
     override val settings: Trait.Settings
         get() = SETTINGS
 
-    var currentSongName by data.field(key("last_song_name"), PersistentDataType.STRING)
     var songPlayer: SongPlayer? = null
     var nowPlayingSection by data.field(key("section"), Section.RefDataType(player.session.actionBarManager))
 
@@ -116,7 +115,6 @@ class Bard(
     fun stopPlaying(player: SessionPlayer) {
         val songPlayer = this.songPlayer ?: return
         this.songPlayer = null
-        this.currentSongName = null
 
         songPlayer.isPlaying = false
         songPlayer.destroy()
@@ -154,7 +152,6 @@ class Bard(
         }
 
         this.songPlayer = songPlayer
-        this.currentSongName = song.title
     }
 
     override fun onTick(event: TraitEvent.TickEvent) {
@@ -211,7 +208,7 @@ class Bard(
             val player = data[playerKey(manager.session)] ?: return@MessageProvider null
             val bardTrait = data[traitKey(player)] as? Bard ?: return@MessageProvider null
 
-            val lastSongName = bardTrait.currentSongName ?: return@MessageProvider null
+            val lastSongName = bardTrait.songPlayer?.song?.title ?: return@MessageProvider null
 
             "Now playing $lastSongName".colored(TextColor.color(HSVLike.hsvLike(manager.session.server.currentTick / 360f % 1f, 1f, 1f)))
         }

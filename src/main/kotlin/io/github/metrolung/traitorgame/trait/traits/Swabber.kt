@@ -30,7 +30,7 @@ import java.util.UUID
 import kotlin.collections.get
 import kotlin.collections.listOf
 
-class Swabber(
+data class Swabber(
     override val uniqueId: UUID,
     override val causes: MutableSet<TraitCause>,
     override val data: MutableDataContainer,

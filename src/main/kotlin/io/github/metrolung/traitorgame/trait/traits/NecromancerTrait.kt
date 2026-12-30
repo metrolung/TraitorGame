@@ -27,7 +27,7 @@ import xyz.xenondevs.invui.item.ItemBuilder
 import java.util.UUID
 import kotlin.collections.get
 
-class NecromancerTrait(
+data class NecromancerTrait(
     override val uniqueId: UUID,
     override val causes: MutableSet<TraitCause>,
     override val data: MutableDataContainer,
@@ -45,7 +45,7 @@ class NecromancerTrait(
     }
 
     override fun getAuxiliaryTraits(): List<Trait.Provider>
-        = super.getAuxiliaryTraits() + { uniqueId, causes, data, player -> NecromancerArmy(uniqueId, causes, data, player) }
+        = super.getAuxiliaryTraits() + { uniqueId, causes, data, player -> NecromancerArmy(uniqueId, causes, data, player, this.player) }
 
     override fun onInteract(event: TraitEvent.InteractionEvent) {
         if (event.itemStack?.special == "resurrect") {
@@ -63,14 +63,12 @@ class NecromancerTrait(
             }
 
             event.session.removeCorpse(corpse.uniqueId)
-            corpse.player.changeRole({ data, _ -> Undead(data, event.player) })
+            corpse.player.changeRole({ data, player -> Undead(data, player, event.player) })
             corpse.player.entity?.sendWakeupAnimation()
 
             event.isAnimated = true
         }
     }
-
-
 
     override fun onAnyDamageDealt(event: TraitEvent.DamageEvent.Indirect) {
         if (!event.isKilling) {
@@ -96,6 +94,8 @@ class NecromancerTrait(
         }) {
             return
         }
+
+        event.player.entity?.sendMessage("all necromancers")
 
         event.session.tryToEndSession(EndGameReason.NecromancerWin(event.player))
     }

@@ -46,7 +46,7 @@ import java.util.UUID
 import kotlin.collections.listOf
 import kotlin.collections.mutableListOf
 
-class Detective(
+data class Detective(
     override val uniqueId: UUID,
     override val causes: MutableSet<TraitCause>,
     override val data: MutableDataContainer,

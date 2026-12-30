@@ -446,6 +446,8 @@ private class SessionPlayerImpl(
     ): Role {
         val role = role(MutableDataContainer(), this)
 
+        println("change role $role")
+
         if (role == this.role) {
             return role
         }

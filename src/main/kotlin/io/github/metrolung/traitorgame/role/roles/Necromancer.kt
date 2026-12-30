@@ -14,7 +14,7 @@ import org.bukkit.Material
 import org.bukkit.persistence.PersistentDataContainer
 import xyz.xenondevs.invui.item.ItemBuilder
 
-class Necromancer(
+data class Necromancer(
     override val data: MutableDataContainer,
     override val player: SessionPlayer
 ) : Neutral {

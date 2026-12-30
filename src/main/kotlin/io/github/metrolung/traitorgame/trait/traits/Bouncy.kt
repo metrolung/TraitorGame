@@ -24,7 +24,7 @@ import org.bukkit.util.Vector
 import xyz.xenondevs.invui.item.ItemBuilder
 import java.util.UUID
 
-class Bouncy(
+data class Bouncy(
     override val uniqueId: UUID,
     override val causes: MutableSet<TraitCause>,
     override val data: MutableDataContainer,

@@ -25,7 +25,7 @@ import xyz.xenondevs.invui.item.ItemBuilder
 import java.util.UUID
 import kotlin.math.min
 
-class JesterTrait(
+data class JesterTrait(
     override val uniqueId: UUID,
     override val causes: MutableSet<TraitCause>,
     override val data: MutableDataContainer,

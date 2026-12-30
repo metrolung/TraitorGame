@@ -11,7 +11,7 @@ import org.bukkit.Material
 import xyz.xenondevs.invui.item.ItemBuilder
 import java.util.UUID
 
-class Ghost(
+data class Ghost(
     override val uniqueId: UUID,
     override val causes: MutableSet<TraitCause>,
     override val data: MutableDataContainer,

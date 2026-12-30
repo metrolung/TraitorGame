@@ -52,7 +52,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.random.Random
 
-class Mystic(
+data class Mystic(
     override val uniqueId: UUID,
     override val causes: MutableSet<TraitCause>,
     override val data: MutableDataContainer,

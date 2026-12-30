@@ -20,7 +20,7 @@ import xyz.xenondevs.invui.item.ItemBuilder
 import java.time.Duration
 import java.util.UUID
 
-class LastChance(
+data class LastChance(
     override val uniqueId: UUID,
     override val causes: MutableSet<TraitCause>,
     override val data: MutableDataContainer,
@@ -70,6 +70,7 @@ class LastChance(
         val SETTINGS = Trait.Settings(
             key = key("last_chance"),
             name = "Last Chance",
+            isVisible = false,
             traitColor = Colors.LAST_CHANCE,
             itemProvider = ItemBuilder(Material.TOTEM_OF_UNDYING),
             descriptionProvider = { "You will have one more chance after dying by natural causes." },

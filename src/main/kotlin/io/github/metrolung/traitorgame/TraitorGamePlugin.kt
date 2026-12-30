@@ -134,13 +134,12 @@ class TraitorGamePlugin : JavaPlugin(), EventRegistrar {
 
         roleCommand(this)
         traitCommand(this)
+        informCommand(this)
         this.lifecycleManager.registerEventHandler(LifecycleEvents.COMMANDS) { event ->
             event.registrar().register(TraitorGameCommand(this).create().build())
-//            event.registrar().register(RoleCommand(this).create().build())
             event.registrar().register(VoteCommand(this).create().build())
             event.registrar().register(BackCommand(this).create().build())
             event.registrar().register(InfoCommand.create().build())
-            event.registrar().register(ShoutCommand.create().build())
         }
 
         initRecipes()

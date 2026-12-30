@@ -12,14 +12,15 @@ import kotlin.reflect.KProperty
 
 
 class MutableDataContainer private constructor(
+    private val backingData: PersistentDataContainer? = null,
     private val elements: MutableMap<NamespacedKey, Record> = mutableMapOf()
 ) {
-    constructor(): this(mutableMapOf())
+    constructor(): this(null, mutableMapOf())
 
     operator fun <C : Any> set(key: NamespacedKey, type: PersistentDataType<*, C>, value: C) {
         elements[key] = Record(
             value = value,
-            typeOrContext = Either.createLeft(type as PersistentDataType<*, Any>)
+            type = type as PersistentDataType<*, Any>
         )
     }
 
@@ -28,18 +29,16 @@ class MutableDataContainer private constructor(
     }
 
     operator fun <C : Any> get(key: NamespacedKey, type: PersistentDataType<*, C>): C? {
-        val query = elements[key] ?: return null
-        if (query.typeOrContext.isLeft) {
-            val type = query.typeOrContext.left!!
-            return type.complexType.cast(query.value) as C
+        val query = elements[key]
+        return if (query != null) {
+            query.type.complexType.cast(query.value) as C
         } else {
-            val context = query.typeOrContext.right!!.context
-            val value = (type as PersistentDataType<Any, Any>).fromPrimitive(query.value, context) as C
+            val value = backingData?.get(key, type) ?: return null
             elements[key] = Record(
                 value = value,
-                typeOrContext = Either.createLeft(type as PersistentDataType<*, Any>)
+                type = type as PersistentDataType<*, Any>,
             )
-            return value
+            value
         }
     }
 
@@ -52,7 +51,11 @@ class MutableDataContainer private constructor(
      * If it contains a key but that key is tied to a contextual type, it will always be true.
      */
     fun contains(key: NamespacedKey, type: PersistentDataType<*, *>): Boolean {
-        return key in elements && (elements[key]?.typeOrContext?.left == type || elements[key]?.typeOrContext?.left == null)
+        return if (key in elements && elements[key]?.type == type) {
+            true
+        } else {
+            backingData?.has(key, type) ?: false
+        }
     }
 
     operator fun contains(key: PersistentDataKey<*>): Boolean {
@@ -208,7 +211,7 @@ class MutableDataContainer private constructor(
 
     internal data class Record(
         val value: Any,
-        val typeOrContext: Either<PersistentDataType<*, Any>, PrimitiveType>
+        val type: PersistentDataType<*, Any>
     )
 
     object DataType : PersistentDataType<PersistentDataContainer, MutableDataContainer> {
@@ -219,15 +222,10 @@ class MutableDataContainer private constructor(
             complex: MutableDataContainer,
             context: PersistentDataAdapterContext
         ): PersistentDataContainer {
-            val pdc = context.newPersistentDataContainer()
+            val pdc = complex.backingData ?: context.newPersistentDataContainer()
+
             for ((key, record) in complex.elements.iterator()) {
-                if (record.typeOrContext.isLeft) {
-                    val type = record.typeOrContext.left!!
-                    pdc.set(key, type, record.value)
-                } else {
-                    val type = record.typeOrContext.right!!
-                    pdc.set(key, type.primitiveType, record.value)
-                }
+                pdc.set(key, record.type, record.value)
             }
             return pdc
         }
@@ -236,24 +234,14 @@ class MutableDataContainer private constructor(
             primitive: PersistentDataContainer,
             context: PersistentDataAdapterContext
         ): MutableDataContainer {
-            val map = mutableMapOf<NamespacedKey, Record>()
-
-            for (key in primitive.keys) {
-                val primitiveType = primitive.getPrimitiveStorageType(key)!! as PersistentDataType<*, Any>
-                val value = primitive.get(key, primitiveType)!!
-
-                map[key] = Record(
-                    value = value,
-                    typeOrContext = Either.createRight(PrimitiveType(
-                        context,
-                        primitiveType
-                    ))
-                )
-            }
-
-            return MutableDataContainer(map)
+            return MutableDataContainer(primitive)
         }
+    }
 
+    override fun toString(): String {
+        return """
+            MutableDataContainer(elements: $elements, backing: $backingData)
+        """.trimIndent()
     }
 }
 

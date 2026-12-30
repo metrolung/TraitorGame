@@ -14,7 +14,7 @@ import org.bukkit.persistence.PersistentDataType
 import xyz.xenondevs.invui.item.ItemBuilder
 import java.util.*
 
-class Muted(
+data class Muted(
     override val uniqueId: UUID,
     override val causes: MutableSet<TraitCause>,
     override val data: MutableDataContainer,

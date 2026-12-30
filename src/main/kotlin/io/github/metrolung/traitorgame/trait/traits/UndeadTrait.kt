@@ -16,7 +16,7 @@ import org.bukkit.persistence.PersistentDataType
 import xyz.xenondevs.invui.item.ItemBuilder
 import java.util.UUID
 
-class UndeadTrait(
+data class UndeadTrait(
     override val uniqueId: UUID,
     override val causes: MutableSet<TraitCause>,
     override val data: MutableDataContainer,

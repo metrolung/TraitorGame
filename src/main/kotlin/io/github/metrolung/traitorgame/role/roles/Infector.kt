@@ -13,7 +13,7 @@ import org.bukkit.Material
 import org.bukkit.persistence.PersistentDataContainer
 import xyz.xenondevs.invui.item.ItemBuilder
 
-class Infector(
+data class Infector(
     override val data: MutableDataContainer,
     override val player: SessionPlayer
 ) : Traitor {

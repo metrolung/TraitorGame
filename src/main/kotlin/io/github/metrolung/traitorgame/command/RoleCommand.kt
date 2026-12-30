@@ -51,15 +51,7 @@ fun roleCommand(plugin: TraitorGamePlugin) = commandTree("role") {
     literalArgument("set") {
         withRequirement { sender -> sender.isOp }
         entitySelectorArgumentOnePlayer("player") {
-            namespacedKeyArgument("role") {
-                includeSuggestions { _, builder ->
-                    for (key in Registries.roleRegistry.registered.values) {
-                        if (builder.remainingLowerCase in key.toString()) {
-                            builder.suggest(key.value.key.toString())
-                        }
-                    }
-                    builder.buildFuture()
-                }
+            roleKeyArgument("role") {
                 anyExecutor { sender, arguments ->
                     val player = arguments["player"] as Player
                     val sessionPlayer = getSessionPlayer(plugin, player) ?: run {
@@ -87,18 +79,6 @@ fun roleCommand(plugin: TraitorGamePlugin) = commandTree("role") {
             }
         }
     }
-
-    /*
-
-                    .then(Commands.argument("role", ArgumentTypes.namespacedKey())
-                        .suggests { _, builder ->
-                            for (key in Registries.roleRegistry.registered.values) {
-                                builder.suggest(key.value.key.toString())
-                            }
-                            builder.buildFuture()
-                        }
-
-     */
 
     playerExecutor { player, _ ->
         val sessionPlayer = getSessionPlayer(plugin, player) ?: run {
