@@ -259,7 +259,7 @@ class Meeting(
             return
         }
 
-        if (state == State.Voting) {
+        if (state == State.Voting && player.canVote) {
             openVotingMenu(player.entity)
             return
         }
@@ -335,6 +335,10 @@ class Meeting(
         session.forAllPlayers { player ->
             player.ifOnline { player ->
                 if (!player.isAlive) {
+                    return@ifOnline
+                }
+
+                if (!player.canVote) {
                     return@ifOnline
                 }
 

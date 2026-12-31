@@ -48,15 +48,12 @@ data class UndeadTrait(
     }
 
     override fun onMeetingStarted(event: TraitEvent.MeetingStartedEvent) {
-        event.player.giveTrait(Muted.SETTINGS.provider, TraitCause.CausedByTrait(this.uniqueId))
         event.player.whenOnline { player ->
             player.entity.gameMode = GameMode.SPECTATOR
         }
     }
 
     override fun onMeetingEnded(event: TraitEvent.MeetingEndedEvent) {
-        event.player.removeTraitCause(Muted.SETTINGS.key, TraitCause.CausedByTrait(this.uniqueId))
-//        event.player.setMuted(false)
         event.player.whenOnline { player ->
             player.entity.gameMode = GameMode.SURVIVAL
             player.returnLocation?.let { player.entity.teleport(it) }
