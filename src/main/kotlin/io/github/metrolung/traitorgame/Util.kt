@@ -151,6 +151,8 @@ fun Player.resetSpecificStats(
             val defaultAttribute = type.defaultAttributes.getAttribute(attribute) ?: continue
             attributeInstance.baseValue = defaultAttribute.baseValue
         }
+
+        this.setWaypointVisibility(false)
     }
 
     if (resetBasicStats) {

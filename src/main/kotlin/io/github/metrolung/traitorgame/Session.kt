@@ -68,6 +68,7 @@ import org.bukkit.entity.Player
 import org.bukkit.entity.Pose
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
+import org.bukkit.event.block.SignChangeEvent
 import org.bukkit.event.entity.EntityDamageEvent
 import org.bukkit.event.entity.EntityDeathEvent
 import org.bukkit.event.entity.EntityPickupItemEvent
@@ -159,6 +160,7 @@ class Session(
 
     fun deinit() {
         activeMeeting?.deinit()
+        waypointManager.deinit()
 
 //        for (player in server.onlinePlayers) {
 //            listAll(player)
@@ -240,7 +242,7 @@ class Session(
             if (sessionPlayer.uniqueId == otherPlayer.uniqueId) {
                 return@forAllPlayers
             }
-//            otherPlayer.tracker.watch(sessionPlayer.uniqueId)
+            otherPlayer.tracker.watch(sessionPlayer.uniqueId)
             sessionPlayer.tracker.watch(otherPlayer.uniqueId)
         }
 
@@ -1616,7 +1618,6 @@ class Session(
 
         player.notifyOnline()
         player.updateAppearance()
-        waypointManager.onPlayerJoinEvent(event)
 
         doTraitEvent(TraitEvent.JoinServerEvent(this, player), Trait::onJoinServer)
     }
@@ -1657,6 +1658,17 @@ class Session(
 
         if (result.isCancelled) {
             event.isCancelled = true
+        }
+    }
+
+    @EventHandler
+    fun onSignWritten(event: SignChangeEvent) {
+        val player = players[event.player.uniqueId]?.onlineSessionPlayer ?: return
+
+        if (player.data.hasFlag(Muted.MUTED_KEY)) {
+            player.entity.sendMessage("You may not type in signs because you are muted.")
+            event.isCancelled = true
+            return
         }
     }
 

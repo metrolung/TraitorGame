@@ -14,6 +14,7 @@ import io.github.metrolung.traitorgame.PersistentProvider
 import io.github.metrolung.traitorgame.Session
 import io.github.metrolung.traitorgame.sendPacket
 import io.github.metrolung.traitorgame.setWaypointVisibility
+import net.kyori.adventure.audience.Audience
 import org.bukkit.Color
 import org.bukkit.entity.Player
 import org.bukkit.event.player.PlayerJoinEvent
@@ -29,9 +30,14 @@ class WaypointManager(
 
     private val lastWaypointInfos: MutableMap<UUID, MutableMap<UUID, WaypointInfo>> = mutableMapOf()
 
-
     fun addTracker(tracker: Tracker) {
         trackers[tracker.uniqueId] = tracker
+    }
+
+    fun deinit() {
+        session.forAllPlayers { player ->
+            unwatchAllTrackers(player.uniqueId, true)
+        }
     }
 
     private fun sendPacket(
@@ -140,11 +146,6 @@ class WaypointManager(
         for (tracker in trackers.values.toList()) {
             unwatchTracker(player, tracker, removeIfNoWatchers)
         }
-    }
-
-    fun onPlayerJoinEvent(event: PlayerJoinEvent) {
-        val joiner = event.player
-        joiner.setWaypointVisibility(false)
     }
 
     fun onPlayerQuitEvent(event: PlayerQuitEvent) {
