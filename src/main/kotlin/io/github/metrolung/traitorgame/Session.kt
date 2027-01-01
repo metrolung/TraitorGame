@@ -674,16 +674,16 @@ class Session(
         }
 
         corpses[mannequin.uniqueId] = SessionCorpse(
-            player,
-            appearance,
-            mannequin,
-            interaction,
-            causeOfDeath,
-            Clock.System.now(),
-            killerEntity,
-            killerPlayer,
-            contaminators,
-            tracker
+            player = player,
+            appearance = appearance,
+            mannequin = mannequin,
+            interaction = interaction,
+            causeOfDeath = causeOfDeath,
+            timeOfDeath = Clock.System.now(),
+            killerEntity = killerEntity,
+            killerPlayer = killerPlayer,
+            contaminatorAppearances = contaminators,
+            tracker = tracker
         )
 
         forAllPlayers { player ->
@@ -744,10 +744,10 @@ class Session(
         val spawnedCorpseUuid: UUID?,
     )
 
-    fun initDeadPlayer(player: SessionPlayer, killer: SessionPlayer?, contaminators: Map<UUID, Appearance>, spawnCorpse: Boolean): DeathPackage {
+    fun initDeadPlayer(player: SessionPlayer, killerUuid: UUID?, killer: SessionPlayer?, contaminators: Map<UUID, Appearance>, spawnCorpse: Boolean): DeathPackage {
         val corpse = if (spawnCorpse) {
             val deathReason = deathCauseFriendlyString(player.entity?.lastDamageCause?.cause)
-            spawnCorpse(player.entity?.location ?: settings.bellLocation, player, deathReason, player, killer?.uniqueId, contaminators)
+            spawnCorpse(player.entity?.location ?: settings.bellLocation, player, deathReason, killer, killerUuid, contaminators)
         } else {
             null
         }
@@ -1066,8 +1066,8 @@ class Session(
             EntityDamageEvent.DamageCause.KILL -> "Otherwordly Forces"
             EntityDamageEvent.DamageCause.WORLD_BORDER -> "Left the Border"
             EntityDamageEvent.DamageCause.CONTACT -> "Painful Contact"
-            EntityDamageEvent.DamageCause.ENTITY_ATTACK -> "Attacked"
-            EntityDamageEvent.DamageCause.ENTITY_SWEEP_ATTACK -> "Attacked"
+            EntityDamageEvent.DamageCause.ENTITY_ATTACK -> "Slain"
+            EntityDamageEvent.DamageCause.ENTITY_SWEEP_ATTACK -> "Slain"
             EntityDamageEvent.DamageCause.PROJECTILE -> "Shot"
             EntityDamageEvent.DamageCause.SUFFOCATION -> "Asphyxiated"
             EntityDamageEvent.DamageCause.FALL -> "Splatted"
@@ -1086,7 +1086,7 @@ class Session(
             EntityDamageEvent.DamageCause.MAGIC -> "Intoxicated"
             EntityDamageEvent.DamageCause.WITHER -> "Withered"
             EntityDamageEvent.DamageCause.FALLING_BLOCK -> "Crushed"
-            EntityDamageEvent.DamageCause.THORNS -> "Attacked"
+            EntityDamageEvent.DamageCause.THORNS -> "Slain"
             EntityDamageEvent.DamageCause.FLY_INTO_WALL -> "Splatted"
             EntityDamageEvent.DamageCause.CRAMMING -> "Asphyxiated"
             EntityDamageEvent.DamageCause.DRYOUT -> "Burned"
@@ -1248,7 +1248,13 @@ class Session(
                 emptyMap()
             }
 
-            deathPackage = initDeadPlayer(victimPlayer, attackingPlayer, contaminators, true)
+            deathPackage = initDeadPlayer(
+                victimPlayer,
+                attackingEntity?.uniqueId,
+                attackingPlayer,
+                contaminators,
+                true
+            )
         }
 
         run {

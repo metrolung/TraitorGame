@@ -95,8 +95,6 @@ data class NecromancerTrait(
             return
         }
 
-        event.player.entity?.sendMessage("all necromancers")
-
         event.session.tryToEndSession(EndGameReason.NecromancerWin(event.player))
     }
 

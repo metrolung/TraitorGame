@@ -394,7 +394,7 @@ class Meeting(
                     val player = sessionPlayer.entity
                     if (player == null) {
                         server.sendMessage(Component.text("${sessionPlayer.name} has been voted. "))
-                        session.initDeadPlayer(sessionPlayer, null, emptyMap(), false)
+                        session.initDeadPlayer(sessionPlayer, null, null, emptyMap(), false)
                     } else {
                         server.sendMessage(
                             Component.text("${sessionPlayer.name} has been voted. ")

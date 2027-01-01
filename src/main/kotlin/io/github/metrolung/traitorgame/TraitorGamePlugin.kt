@@ -103,6 +103,7 @@ class TraitorGamePlugin : JavaPlugin(), EventRegistrar {
         Jester.SETTINGS.register()
         Infector.SETTINGS.register()
         Incognito.SETTINGS.register()
+        Unaligned.SETTINGS.register()
         Undead.SETTINGS.register()
 
         Baker.SETTINGS.register()

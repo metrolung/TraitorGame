@@ -5,6 +5,7 @@ import io.github.metrolung.traitorgame.Skin
 import io.github.metrolung.traitorgame.data.MutableDataContainer
 import io.github.metrolung.traitorgame.key
 import io.github.metrolung.traitorgame.role.Role
+import io.github.metrolung.traitorgame.role.roles.Unaligned
 import io.github.metrolung.traitorgame.role.roles.Undead
 import io.github.metrolung.traitorgame.trait.RoleTrait
 import io.github.metrolung.traitorgame.trait.Trait
@@ -57,6 +58,21 @@ data class UndeadTrait(
         event.player.whenOnline { player ->
             player.entity.gameMode = GameMode.SURVIVAL
             player.returnLocation?.let { player.entity.teleport(it) }
+        }
+    }
+
+    override fun onDealDamage(event: TraitEvent.DamageEvent.Direct) {
+        val victim = event.victimPlayer ?: return
+
+        if (victim.uniqueId == necromancer?.uniqueId) {
+            event.damageAmount = 0.0
+            event.handle()
+        }
+    }
+
+    override fun onTakeDamage(event: TraitEvent.DamageEvent.Direct) {
+        if (event.isKilling) {
+            event.player.changeRole(Unaligned.SETTINGS.provider)
         }
     }
 

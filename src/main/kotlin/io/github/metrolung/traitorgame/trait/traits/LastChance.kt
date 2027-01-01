@@ -72,6 +72,7 @@ data class LastChance(
             name = "Last Chance",
             isVisible = false,
             traitColor = Colors.LAST_CHANCE,
+            priority = 100.0,
             itemProvider = ItemBuilder(Material.TOTEM_OF_UNDYING),
             descriptionProvider = { "You will have one more chance after dying by natural causes." },
             provider = ::LastChance
