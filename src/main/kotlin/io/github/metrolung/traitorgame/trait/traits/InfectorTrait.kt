@@ -1,6 +1,7 @@
 package io.github.metrolung.traitorgame.trait.traits
 
 import io.github.metrolung.traitorgame.Colors
+import io.github.metrolung.traitorgame.ItemStacks.isBound
 import io.github.metrolung.traitorgame.ItemStacks.isConcealed
 import io.github.metrolung.traitorgame.ItemStacks.isEphemeral
 import io.github.metrolung.traitorgame.ItemStacks.special
@@ -98,8 +99,8 @@ data class InfectorTrait(
                 ))
                 this.special = "infect"
                 this.isConcealed = true
+                this.isBound = true
                 this.traitItem = SETTINGS.key
-                this.isEphemeral = true
             }
 
         val SETTINGS = Trait.Settings(

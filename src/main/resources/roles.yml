@@ -1,24 +1,18 @@
 
 incognito:
-  amount: 0
-  chance: 100%
+  samples: 0 100%
 
 infector:
-  amount: 0
-  chance: 100%
+  samples: 0 100%
 
 jester:
-  amount: 0
-  chance: 100%
+  samples: 0 100%
 
 mogul:
-  amount: 0
-  chance: 100%
+  samples: 0 100%
 
 necromancer:
-  amount: 0
-  chance: 100%
+  samples: 0 100%
 
 parasite:
-  amount: 0
-  chance: 100%
+  samples: 0 100%

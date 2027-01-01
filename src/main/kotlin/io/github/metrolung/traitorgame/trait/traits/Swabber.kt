@@ -193,7 +193,6 @@ data class Swabber(
                 this.lore(listOf("Click a player to swab them".colored(Colors.VERY_YELLOW)))
                 this.traitItem = SETTINGS.key
                 this.special = "swab"
-                this.isEphemeral = true
                 this.isConcealed = true
             }
 
@@ -207,7 +206,6 @@ data class Swabber(
             }
             this.traitItem = SETTINGS.key
             this.special = "used_swab"
-            this.isEphemeral = true
         }
 
 

@@ -14,5 +14,8 @@ coroner:
 detective:
   samples: 0 100%
 
+mystic:
+  samples: 0 100%
+
 sheriff:
-  amount: 0 100%
+  samples: 0 100%

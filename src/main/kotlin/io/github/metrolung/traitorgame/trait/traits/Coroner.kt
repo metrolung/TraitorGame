@@ -80,7 +80,6 @@ data class Coroner(
                 this.lore(listOf("Right click a body to investigate it".colored(Colors.LORE)))
                 this.special = "magnifying_glass"
                 this.traitItem = SETTINGS.key
-                this.isEphemeral = true
                 this.isBound = true
             }
 

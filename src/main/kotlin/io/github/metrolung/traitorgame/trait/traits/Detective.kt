@@ -207,7 +207,6 @@ data class Detective(
                 this.special = "sample_checker"
                 this.isConcealed = true
                 this.traitItem = SETTINGS.key
-                this.isEphemeral = true
                 this.isBound = true
             }
 

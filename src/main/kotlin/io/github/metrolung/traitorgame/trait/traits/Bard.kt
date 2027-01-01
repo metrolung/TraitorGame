@@ -235,7 +235,6 @@ data class Bard(
 
                 this.special = "trumpet"
                 this.traitItem = SETTINGS.key
-                this.isEphemeral = true
                 this.isBound = true
             }
 

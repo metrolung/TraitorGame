@@ -2,11 +2,12 @@
 structure-search-radius: 6400
 
 gameplay:
-  time-between-meetings: 600
+  time-between-meetings: 900
   discussion-time: 30
   voting-time: 90
-  entity-damage-factor: 0.35
   end-if-no-evil: true
+  spawn-spread-out: false
+  pre-meeting-grace-period: true
   waypoint-update-interval: 2
 
 chat:

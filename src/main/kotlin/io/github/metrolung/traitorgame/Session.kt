@@ -18,6 +18,7 @@ import io.github.metrolung.traitorgame.Entities.noPickupBy
 import io.github.metrolung.traitorgame.ItemStacks.isConcealed
 import io.github.metrolung.traitorgame.ItemStacks.isBound
 import io.github.metrolung.traitorgame.ItemStacks.isEphemeral
+import io.github.metrolung.traitorgame.ItemStacks.traitItem
 import io.github.metrolung.traitorgame.achievements.Achievement
 import io.github.metrolung.traitorgame.achievements.TheFinalStage
 import io.github.metrolung.traitorgame.communication.InfoPresenter
@@ -41,7 +42,6 @@ import io.github.metrolung.traitorgame.trait.event.TraitEvent
 import io.github.retrooper.packetevents.util.SpigotConversionUtil
 import io.papermc.paper.datacomponent.DataComponentTypes
 import io.papermc.paper.event.entity.EntityEquipmentChangedEvent
-import io.papermc.paper.event.inventory.PlayerBundleItemSelectEvent
 import io.papermc.paper.event.player.AsyncChatEvent
 import io.papermc.paper.event.player.PlayerItemFrameChangeEvent
 import io.papermc.paper.persistence.PersistentDataKey
@@ -98,7 +98,6 @@ import java.util.*
 import kotlin.collections.component1
 import kotlin.collections.mutableSetOf
 import kotlin.collections.set
-import kotlin.collections.toList
 import kotlin.jvm.optionals.getOrNull
 import kotlin.math.atan2
 import kotlin.math.ceil
@@ -204,7 +203,18 @@ class Session(
         return location.world.key == center.world.key && location.distanceSquared(center) < 6*6
     }
 
-    fun circleBell(player: Player, radians: Double, distance: Double) {
+    fun teleportRandomly(player: Player) {
+        val border = settings.bellLocation.world.worldBorder
+        val location = border.center.clone().add(Random.nextDouble(border.size/-2, border.size/2), 0.0, Random.nextDouble(border.size/-2, border.size/2))
+
+        val y = location.world.getHighestBlockYAt(location) + 1.0
+        location.y = y
+        location.rotation = player.location.rotation
+
+        player.teleport(location)
+    }
+
+    fun teleportAroundBell(player: Player, radians: Double, distance: Double) {
         val pos = settings.bellLocation.toCenterLocation()
         pos.yaw = (radians*180/Math.PI).toFloat()
         pos.pitch = player.pitch
@@ -230,12 +240,12 @@ class Session(
                     return@whenOnline
                 }
 
-                circleBell(player.entity, Random.nextDouble(-Math.PI, Math.PI), 4.0)
+                teleportAroundBell(player.entity, Random.nextDouble(-Math.PI, Math.PI), 4.0)
             }
         }
     }
 
-    fun initPlayer(sessionPlayer: OnlineSessionPlayer, location: Location? = null) {
+    fun initPlayer(sessionPlayer: OnlineSessionPlayer, location: Location? = null, resetInventory: Boolean = true) {
         val entity = sessionPlayer.entity
 
         forAllPlayers { otherPlayer ->
@@ -250,11 +260,15 @@ class Session(
 
         sessionPlayer.tracker.color = Color.WHITE
 
-        entity.resetStats()
+        entity.resetStats(skipInventory = !resetInventory)
         sessionPlayer.updateAppearance()
 
         if (location == null) {
-            circleBell(entity, Random.nextDouble(-Math.PI, Math.PI), 4.0)
+            if (settings.spawnSpreadOut) {
+                teleportRandomly(entity)
+            } else {
+                teleportAroundBell(entity, Random.nextDouble(-Math.PI, Math.PI), 4.0)
+            }
         } else {
             sessionPlayer.entity.teleport(location)
         }
@@ -300,16 +314,6 @@ class Session(
                 player = player,
                 role = role
             )
-//            val sessionPlayer = SessionPlayer(
-//                uniqueId = player.uniqueId,
-//                name = player.name,
-//                roleProvider = role,
-//                session = this,
-//                tracker = plugin.waypointsManager.newTracker(LocationProvider.Entity(player.uniqueId)).apply {
-//                    interval = settings.waypointUpdateIntervalTicks
-//                }
-//            )
-//            players[player.uniqueId] = sessionPlayer
         }
 
         this.isActive = true
@@ -323,14 +327,6 @@ class Session(
                 }
             }
         }
-
-//        forAllPlayers { sessionPlayer ->
-//            sessionPlayer.whenOnline { sessionPlayer ->
-//                initPlayer(sessionPlayer)
-//                InfoPresenter.playSuspense(sessionPlayer.entity)
-//            }
-//        }
-
     }
 
     /**
@@ -762,9 +758,7 @@ class Session(
             spawnedCorpseUuid = corpse
         )
         player.isAlive = false
-        println("init dead")
         player.whenOnline { player ->
-            println("init gamemode")
             player.entity.gameMode = GameMode.SPECTATOR
         }
         player.tracker.color = Color.GRAY
@@ -783,18 +777,6 @@ class Session(
         player.removeTraitCause(Ghost.SETTINGS.key, TraitCause.Death)
     }
 
-//    private fun qualifiesForLastChance(event: PlayerDeathEvent): Boolean {
-//        val damage = event.player.lastDamageCause ?: return false
-//
-//        if (damage.damageSource.directEntity is Player) {
-//            return false
-//        }
-//
-//        return !event.player.combatTracker.isInCombat
-//    }
-
-
-
     fun revive(player: SessionPlayer, reviveLocation: Location? = null): Boolean {
         if (player.isAlive) {
             return false
@@ -802,7 +784,7 @@ class Session(
 
         player.isAlive = true
         player.removeTrait(Ghost.SETTINGS.key)
-        player.whenOnline { player -> initPlayer(player, reviveLocation) }
+        player.whenOnline { player -> initPlayer(player, reviveLocation, resetInventory = false) }
 
         return true
     }
@@ -831,8 +813,6 @@ class Session(
             }
         )
 
-//        traitsForTheTaking.lastOrNull()?.let { trait -> sessionPlayer.giveTrait(trait, TraitCause.Primary) }
-
         players[sessionPlayer.uniqueId] = sessionPlayer
         initPlayer(sessionPlayer.onlineSessionPlayer!!)
         InfoPresenter.playSuspense(sessionPlayer.entity!!)
@@ -843,224 +823,6 @@ class Session(
 
         return true
     }
-
-    /*
-    fun revive(entity: Player): String {
-        val player = players[entity.uniqueId]
-
-        if (player == null) {
-            val sessionPlayer = SessionPlayer(
-                uniqueId = entity.uniqueId,
-                name = entity.name,
-                role = Survivor.SETTINGS.provider(),
-                server = server,
-                session = this,
-                tracker = plugin.waypointsManager.newTracker(LocationProvider.Entity(entity.uniqueId)).apply {
-                    interval = settings.waypointUpdateIntervalTicks
-                }
-            )
-
-            traitsForTheTaking.lastOrNull()?.let { trait -> sessionPlayer.giveTrait(trait) }
-
-            players[sessionPlayer.uniqueId] = sessionPlayer
-            initPlayer(sessionPlayer.onlineSessionPlayer!!)
-
-            return "Player brought back"
-        } else {
-            if (player.isAlive) {
-                return "Player already alive"
-            }
-
-            player.isAlive = true
-            player.removeTrait(Ghost.SETTINGS.key)
-            player.whenOnline { player ->
-                initPlayer(player)
-            }
-
-            return "Player brought back"
-        }
-    }
-     */
-
-
-//    fun onVote(voter: Player, vote: Vote): Component {
-//
-//        activeMeeting?.onVote(voter, vote)
-//    }
-//
-//    fun getRole(player: Player): Role? {
-//        val sessionPlayer = players[player.uniqueId] ?: return null
-//        return sessionPlayer.role
-//    }
-
-//    var endGameText: List<TextComponent>? = null
-//        private set
-//
-//    var endGameTitle: TextComponent? = null
-//        private set
-
-//    fun calculateEndGameText(reason: EndGameReason) {
-//        val text = mutableListOf<TextComponent>()
-//
-//        text.add(reason.winMessage)
-//        endGameTitle = reason.winMessage
-//
-//        val crown = Component
-//            .text("\uD83D\uDC51")
-//            .color(Colors.ORANGE.textColor)
-//
-//        val skull = Component
-//            .text("☠")
-//            .color(Colors.DARK_GRAY.textColor)
-//
-//
-//
-////        val winners = mutableListOf<TextComponent>()
-////        val aliveButLost = mutableListOf<TextComponent>()
-////        val dead = mutableListOf<TextComponent>()
-////
-////        for (player in allPlayers.values) {
-////
-////        }
-////
-//////        for (player in alivePlayers.values) {
-////////            if (player.role.isWinner(this, player, reason)) {
-////////                winners.add(
-////////                    Component.empty()
-////////                        .append(crown)
-////////                        .append(Component.text(" ${player.name}"))
-////////                        .append(Component
-////////                            .text(" ... ")
-////////                            .color(Colors.LIGHT_GRAY.textColor)
-////////                        )
-////////                        .append(player.role.settings.stylized)
-////////                )
-////////            } else {
-////////                aliveButLost.add(
-////////                    Component.empty()
-////////                        .append(Component
-////////                            .text(" ${player.name}")
-////////                            .color(Colors.LIGHT_GRAY.textColor)
-////////                        )
-////////                        .append(Component
-////////                            .text(" ... ")
-////////                            .color(Colors.LIGHT_GRAY.textColor)
-////////                        )
-////////                        .append(player.role.settings.stylized)
-////////                )
-////////            }
-//////        }
-////
-////        for (player in allPlayers.values) {
-////            if (!isPlayerAlive(player)) {
-////                dead.add(
-////                    Component.empty()
-////                        .append(skull)
-////                        .append(
-////                            Component
-////                                .text(" ${player.name}")
-////                                .color(Colors.DARK_GRAY.textColor)
-////                                .decorate(TextDecoration.ITALIC)
-////                        )
-////                        .append(Component
-////                            .text(" ... ")
-////                            .color(Colors.LIGHT_GRAY.textColor)
-////                        )
-////                        .append(
-////                            player.role.settings.stylized
-////                                .decorate(TextDecoration.ITALIC)
-////                        )
-////                )
-////            }
-////        }
-////
-////        if (winners.isNotEmpty()) {
-////            text.add(Component.empty())
-////
-////            text.add(Component
-////                .text("Winners:")
-////                .color(Colors.ORANGE.textColor)
-////                .decorate(TextDecoration.BOLD)
-////            )
-////
-////            for (component in winners) {
-////                text.add(component)
-////            }
-////        }
-////
-////        if (aliveButLost.isNotEmpty()) {
-////            text.add(Component.empty())
-////
-////            text.add(Component
-////                .text("Close but no cigar:")
-////                .color(Colors.LIGHT_GRAY.textColor)
-////            )
-////
-////            for (component in aliveButLost) {
-////                text.add(component)
-////            }
-////        }
-////
-////        if (dead.isNotEmpty()) {
-////            text.add(Component.empty())
-////
-////            text.add(Component
-////                .text("Dead:")
-////                .color(Colors.DARK_GRAY.textColor)
-////            )
-////
-////            for (component in dead) {
-////                text.add(component)
-////            }
-////        }
-////
-////        endGameText = text
-//    }
-
-//    fun updateBell() {
-////        val bellBlockData = server.createBlockData(Material.BELL)
-////        val barrierBlockData = server.createBlockData(Material.BARRIER)
-////        for (player in server.onlinePlayers) {
-////            if (Floodgate.isFloodgatePlayer(player.uniqueId)) {
-////                player.sendBlockChange(settings.bellLocation, bellBlockData)
-////            } else {
-////                player.sendBlockChange(settings.bellLocation, barrierBlockData)
-////            }
-////        }
-////
-////        val activeMeeting = activeMeeting
-////        if (activeMeeting != null) {
-////            return
-////        }
-////
-////        if (onFinalStage()) {
-////            bellLabel.text("Meetings are no longer possible".colored(Colors.VERY_RED))
-////            bellLabel.backgroundColor = Colors.ALMOST_BLACK.color(100)
-////            bellLabel.transformation = Transformation()
-////
-////            return
-////        }
-////
-////        if (meetingCooldown > 0) {
-////            meetingCooldown--
-////
-////            val seconds = ((meetingCooldown - 1) / 20) + 1
-////
-////            bellLabel.text("Meeting on cooldown for ${seconds.seconds} more seconds".colored(Colors.WHITE))
-////            bellLabel.backgroundColor = Colors.ALMOST_BLACK.color(100)
-////            bellLabel.transformation = Transformation()
-////
-////            return
-////        }
-////
-////        bellLabel.text(
-////            Component
-////                .text("Call meeting")
-////                .color(Colors.MEETING_GREEN.textColor)
-////        )
-////        bellLabel.backgroundColor = Colors.MIDNIGHT_GREEN.color(100)
-////        bellLabel.transformation = Transformation(scale = Vector3f(2f, 2f, 2f))
-//    }
 
     fun hasAchieved(achievement: Achievement) = achievements.contains(achievement)
 
@@ -1396,7 +1158,12 @@ class Session(
         val victimPlayer = players[victimEntity.uniqueId]?.onlineSessionPlayer
 
         // disable meeting pvp and pvp before the FIRST meeting
-        if (victimPlayer != null && attackingPlayer != null && (!hasFirstMeetingOccurred || activeMeeting != null)) {
+        if (victimPlayer != null && activeMeeting != null) {
+            event.isCancelled = true
+            return
+        }
+
+        if (victimPlayer != null && attackingPlayer != null && settings.preMeetingGracePeriod && !hasFirstMeetingOccurred) {
             event.isCancelled = true
             return
         }
@@ -1471,8 +1238,6 @@ class Session(
             return
         }
 
-        event.drops.removeAll { it.isEphemeral }
-
         var deathPackage by Delegates.notNull<DeathPackage>()
 
         if (victimPlayer != null) {
@@ -1544,6 +1309,19 @@ class Session(
     @EventHandler
     fun onPlayerDeath(event: PlayerDeathEvent) {
         event.showDeathMessages = false
+
+        event.drops.removeAll { item ->
+            if (item.isEphemeral) {
+                return@removeAll true
+            }
+
+            if (item.traitItem != null) {
+                event.itemsToKeep.add(item)
+                return@removeAll true
+            }
+
+            return@removeAll false
+        }
     }
 
     @EventHandler

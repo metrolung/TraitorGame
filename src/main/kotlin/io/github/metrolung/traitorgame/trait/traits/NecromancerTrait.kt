@@ -109,7 +109,6 @@ data class NecromancerTrait(
                 this.special = "resurrect"
                 this.isConcealed = true
                 this.traitItem = SETTINGS.key
-                this.isEphemeral = true
             }
 
         val SETTINGS = Trait.Settings(

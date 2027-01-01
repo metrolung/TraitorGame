@@ -314,7 +314,6 @@ data class Mystic(
                 this.special = "orb"
                 this.isConcealed = true
                 this.traitItem = Mystic.SETTINGS.key
-                this.isEphemeral = true
                 this.isBound = true
             }
 

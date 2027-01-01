@@ -111,14 +111,21 @@ fun getImperfectComponentWidth(component: Component): Int {
     return max(recursive(component, false) - 1, 0)
 }
 
-fun Player.resetStats() {
+fun Player.resetStats(
+    skipBasicStats: Boolean = false,
+    skipAttributes: Boolean = false,
+    skipAdvancements: Boolean = false,
+    skipInventory: Boolean = false,
+    skipEnderChest: Boolean = false,
+    skipResetEnvironment: Boolean = false,
+) {
     this.resetSpecificStats(
-        resetBasicStats = true,
-        resetAttributes = true,
-        resetAdvancements = true,
-        resetInventory = true,
-        resetEnderChest = true,
-        resetEnvironment = true
+        resetBasicStats = !skipBasicStats,
+        resetAttributes = !skipAttributes,
+        resetAdvancements = !skipAdvancements,
+        resetInventory = !skipInventory,
+        resetEnderChest = !skipEnderChest,
+        resetEnvironment = !skipResetEnvironment
     )
 }
 

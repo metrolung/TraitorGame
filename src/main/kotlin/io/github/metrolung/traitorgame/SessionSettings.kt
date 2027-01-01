@@ -17,8 +17,9 @@ data class SessionSettings(
     val timeBetweenMeetingsTicks: Int,
     val discussionTimeTicks: Int,
     val votingTimeTicks: Int,
-    val entityDamageFactor: Double,
     val endIfNoEvil: Boolean,
+    val spawnSpreadOut: Boolean,
+    val preMeetingGracePeriod: Boolean,
 
     val waypointUpdateIntervalTicks: Int,
 
@@ -29,6 +30,7 @@ data class SessionSettings(
     val traitorCount: Int,
     val passiveNeutralCount: Int,
     val evilNeutralCount: Int,
+
 ) {
     companion object {
         fun create(
@@ -45,8 +47,9 @@ data class SessionSettings(
                 timeBetweenMeetingsTicks = (config.getDouble("gameplay.time-between-meetings") * 20).toInt(),
                 discussionTimeTicks = (config.getDouble("gameplay.discussion-time") * 20).toInt(),
                 votingTimeTicks = (config.getDouble("gameplay.voting-time") * 20).toInt(),
-                entityDamageFactor = config.getDouble("gameplay.entity-damage-factor"),
                 endIfNoEvil = config.getBoolean("gameplay.end-if-no-evil"),
+                spawnSpreadOut = config.getBoolean("gameplay.spawn-spread-out"),
+                preMeetingGracePeriod = config.getBoolean("gameplay.pre-meeting-grace-period"),
                 waypointUpdateIntervalTicks = max((config.getDouble("gameplay.waypoint-update-interval") * 20).toInt(), 1),
                 chatRange = config.getDouble("chat.range"),
                 chatFalloff = config.getDouble("chat.falloff"),
@@ -64,8 +67,9 @@ data class SessionSettings(
         val timeBetweenMeetingsTicksKey = PersistentDataKey.of(key("time_between_meetings_ticks"), PersistentDataType.INTEGER)
         val discussionTimeTicksKey = PersistentDataKey.of(key("discussion_time_ticks"), PersistentDataType.INTEGER)
         val votingTimeTicksKey = PersistentDataKey.of(key("voting_time_ticks"), PersistentDataType.INTEGER)
-        val entityDamageFactorKey = PersistentDataKey.of(key("entity_damage_factor"), PersistentDataType.DOUBLE)
         val endIfNoEvilKey = PersistentDataKey.of(key("end_if_no_evil"), PersistentDataType.BOOLEAN)
+        val spawnSpreadOutKey = PersistentDataKey.of(key("spawn_spread_out"), PersistentDataType.BOOLEAN)
+        val preMeetingGracePeriodKey = PersistentDataKey.of(key("pre_meeting_grace_period"), PersistentDataType.BOOLEAN)
 
         val waypointUpdateIntervalTicksKey = PersistentDataKey.of(key("waypoint_update_interval_ticks"), PersistentDataType.INTEGER)
 
@@ -91,8 +95,9 @@ data class SessionSettings(
             pdc[timeBetweenMeetingsTicksKey] = complex.timeBetweenMeetingsTicks
             pdc[discussionTimeTicksKey] = complex.discussionTimeTicks
             pdc[votingTimeTicksKey] = complex.votingTimeTicks
-            pdc[entityDamageFactorKey] = complex.entityDamageFactor
             pdc[endIfNoEvilKey] = complex.endIfNoEvil
+            pdc[spawnSpreadOutKey] = complex.spawnSpreadOut
+            pdc[preMeetingGracePeriodKey] = complex.preMeetingGracePeriod
 
             pdc[waypointUpdateIntervalTicksKey] = complex.waypointUpdateIntervalTicks
 
@@ -116,8 +121,9 @@ data class SessionSettings(
                 timeBetweenMeetingsTicks = primitive[timeBetweenMeetingsTicksKey]!!,
                 discussionTimeTicks = primitive[discussionTimeTicksKey]!!,
                 votingTimeTicks = primitive[votingTimeTicksKey]!!,
-                entityDamageFactor = primitive[entityDamageFactorKey]!!,
                 endIfNoEvil = primitive[endIfNoEvilKey]!!,
+                spawnSpreadOut = primitive[spawnSpreadOutKey]!!,
+                preMeetingGracePeriod = primitive[preMeetingGracePeriodKey]!!,
                 waypointUpdateIntervalTicks = primitive[waypointUpdateIntervalTicksKey]!!,
                 chatRange = primitive[chatRangeKey]!!,
                 chatFalloff = primitive[chatFalloffKey]!!,

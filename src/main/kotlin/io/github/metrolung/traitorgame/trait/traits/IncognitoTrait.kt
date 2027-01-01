@@ -261,7 +261,6 @@ data class IncognitoTrait(
                 this.special = "disguiser"
                 this.isConcealed = true
                 this.traitItem = SETTINGS.key
-                this.isEphemeral = true
                 this.isBound = true
             }
 
